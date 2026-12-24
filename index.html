@@ -298,7 +298,7 @@
             </div>
         </div>
 
-        <div id="questions-container" class="space-y-3 max-h-[240px] overflow-y-auto pr-1 mb-3"></div>
+        <div id="questions-container" class="space-y-3 max-h-[260px] overflow-y-auto pr-1 mb-3"></div>
 
         <button onclick="addQuestionField()" class="w-full glass-btn hover:bg-slate-50 text-slate-700 font-semibold py-2 rounded-2xl transition-all text-xs mb-2 border border-slate-200">
             ➕ Добавить вопрос
@@ -319,7 +319,7 @@
         </div>
 
         <!-- ПАНЕЛЬ ПОДСКАЗОК -->
-        <div class="bg-teal-50/70 border border-teal-200/80 rounded-2xl p-2 space-y-1.5">
+        <div id="hints-panel" class="bg-teal-50/70 border border-teal-200/80 rounded-2xl p-2 space-y-1.5">
             <div class="flex justify-between items-center text-[10px] font-bold text-teal-900 uppercase tracking-wider px-1">
                 <span class="inline-flex items-center gap-1"><img src="morshanskoe-bottle.jpg" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=MORSHANSKOE_FALLBACK_SVG;}" alt="Моршанское" class="morshanskoe-icon"> Моршанские ништяки</span>
                 <span id="hint-status-text" class="text-teal-700 font-semibold normal-case"></span>
@@ -559,6 +559,12 @@
         '</svg>'
     );
 
+    const MATCHING_PAIR_STYLES = [
+        { badge: 'bg-blue-600 text-white', card: 'bg-blue-50 border-blue-400 text-blue-950', label: '1' },
+        { badge: 'bg-violet-600 text-white', card: 'bg-violet-50 border-violet-400 text-violet-950', label: '2' },
+        { badge: 'bg-teal-600 text-white', card: 'bg-teal-50 border-teal-400 text-teal-950', label: '3' }
+    ];
+
     function morshanskoeTag(large = false) {
         const cls = large ? 'morshanskoe-icon-lg' : 'morshanskoe-icon';
         return `<img src="${MORSHANSKOE_IMG_URL}" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${MORSHANSKOE_FALLBACK_SVG}';}" alt="Моршанское" class="${cls}">`;
@@ -589,7 +595,10 @@
             try {
                 const parsed = JSON.parse(options[0].slice('__MATCHING__:'.length));
                 if (parsed && parsed.type === 'matching' && Array.isArray(parsed.left) && Array.isArray(parsed.right)) {
-                    return parsed;
+                    const pairs = Array.isArray(parsed.pairs) && parsed.pairs.length === 3
+                        ? parsed.pairs.map(v => Math.min(2, Math.max(0, parseInt(v, 10) || 0)))
+                        : [0, 1, 2];
+                    return { ...parsed, pairs };
                 }
             } catch (e) {
                 return null;
@@ -600,6 +609,14 @@
 
     function isMatchingQuestion(q) {
         return Boolean(q && (q.category === 'Сопоставление' || parseMatchingOptions(q.options)));
+    }
+
+    function isTrueFalseQuestion(q) {
+        return Boolean(q && q.category === 'Правда или ложь');
+    }
+
+    function areHintsBlockedForQuestion(q) {
+        return isMatchingQuestion(q) || isTrueFalseQuestion(q);
     }
 
     const HINT_COSTS = {
@@ -632,7 +649,8 @@
     let isGeneratingHostHint = false;
     let pendingSelectedOptionIdx = null;
     let pendingTiebreakOptionIdx = null;
-    let currentMatchingSelections = [0, 1, 2];
+    let currentMatchingSelections = [null, null, null];
+    let selectedMatchingLeftIdx = 0;
 
     let questionStartTime = 0;
     let sessionStartTime = 0;
@@ -1448,7 +1466,7 @@
 
             <!-- Правда или ложь -->
             <div class="q-tf-options hidden bg-indigo-50/60 border border-indigo-200 rounded-xl p-2.5 space-y-2">
-                <div class="text-[11px] font-semibold text-indigo-800">Варианты ответа: Правда / Ложь</div>
+                <div class="text-[11px] font-semibold text-indigo-800">Варианты ответа: Правда / Ложь (подсказки отключены)</div>
                 <div class="flex items-center gap-2">
                     <label class="text-[11px] text-slate-600">Правильный ответ:</label>
                     <select class="q-tf-correct px-2.5 py-1 bg-white border border-indigo-200 rounded-xl text-xs text-slate-800 font-semibold">
@@ -1460,7 +1478,7 @@
 
             <!-- Сопоставление (3 слева, 3 справа, выбор пары) -->
             <div class="q-matching-options hidden bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 space-y-2">
-                <div class="text-[11px] font-semibold text-amber-900">Сопоставление (укажите пары: какой правый пункт подходит к левому)</div>
+                <div class="text-[11px] font-semibold text-amber-900">Сопоставление: укажите для каждого левого пункта номер правого (1–3; подсказки отключены)</div>
                 <div class="grid grid-cols-12 gap-1.5 text-[10px] font-bold text-slate-500 px-0.5">
                     <div class="col-span-5">Левый столбик</div>
                     <div class="col-span-5">Правый столбик</div>
@@ -1558,14 +1576,19 @@
         }
 
         if (editingQuizId) {
-            await supabaseClient.from('quizzes').update({ title, closing_at: closingAt, winner_name: winnerName }).eq('id', editingQuizId);
-            await supabaseClient.from('questions').delete().eq('quiz_id', editingQuizId);
-            await supabaseClient.from('questions').insert(questionsToSave.map(q => ({ ...q, quiz_id: editingQuizId })));
+            const { error: uErr } = await supabaseClient.from('quizzes').update({ title, closing_at: closingAt, winner_name: winnerName }).eq('id', editingQuizId);
+            if (uErr) { alert('Ошибка обновления викторины: ' + uErr.message); return; }
+            const { error: dErr } = await supabaseClient.from('questions').delete().eq('quiz_id', editingQuizId);
+            if (dErr) { alert('Ошибка очистки старых вопросов: ' + dErr.message); return; }
+            const { error: iErr } = await supabaseClient.from('questions').insert(questionsToSave.map(q => ({ ...q, quiz_id: editingQuizId })));
+            if (iErr) { alert('Ошибка сохранения вопросов: ' + iErr.message); return; }
             alert('Викторина успешно обновлена!');
         } else {
-            const { data } = await supabaseClient.from('quizzes').insert([{ title, closing_at: closingAt, winner_name: winnerName }]).select();
+            const { data, error: cErr } = await supabaseClient.from('quizzes').insert([{ title, closing_at: closingAt, winner_name: winnerName }]).select();
+            if (cErr) { alert('Ошибка создания викторины: ' + cErr.message); return; }
             if (data && data[0]) {
-                await supabaseClient.from('questions').insert(questionsToSave.map(q => ({ ...q, quiz_id: data[0].id })));
+                const { error: iErr } = await supabaseClient.from('questions').insert(questionsToSave.map(q => ({ ...q, quiz_id: data[0].id })));
+                if (iErr) { alert('Ошибка сохранения вопросов: ' + iErr.message); return; }
                 alert('Викторина успешно создана!');
             }
         }
@@ -1638,6 +1661,7 @@
         const qKey = getCurrentQuestionKey(q);
         const hState = ensureQuestionHintRecord(qKey);
 
+        const hintsPanel = document.getElementById('hints-panel');
         const btn5050 = document.getElementById('hint-5050-btn');
         const btnRetry = document.getElementById('hint-retry-btn');
         const btnHost = document.getElementById('hint-host-btn');
@@ -1645,12 +1669,18 @@
 
         if (!btn5050 || !btnRetry || !btnHost) return;
 
-        const isMatch = isMatchingQuestion(q);
-        const wrongAvailableCount = isMatch ? 0 : q.options.filter((_, idx) => idx !== q.correct_index && !eliminatedOptionsForCurrentQ.has(idx)).length;
+        const hintsBlocked = areHintsBlockedForQuestion(q);
+        const wrongAvailableCount = hintsBlocked
+            ? 0
+            : q.options.filter((_, idx) => idx !== q.correct_index && !eliminatedOptionsForCurrentQ.has(idx)).length;
 
-        btn5050.disabled = currentQuestionAnswered || isGeneratingHostHint || isMatch || hState.fiftyUsed || wrongAvailableCount < 2 || beerBalance < HINT_COSTS.fifty;
-        btnRetry.disabled = currentQuestionAnswered || isGeneratingHostHint || isMatch || hState.retryUsed || currentQuestionRetryArmed || beerBalance < HINT_COSTS.retry;
-        btnHost.disabled = currentQuestionAnswered || isGeneratingHostHint || hState.hostUsed || beerBalance < HINT_COSTS.host;
+        btn5050.disabled = currentQuestionAnswered || isGeneratingHostHint || hintsBlocked || hState.fiftyUsed || wrongAvailableCount < 2 || beerBalance < HINT_COSTS.fifty;
+        btnRetry.disabled = currentQuestionAnswered || isGeneratingHostHint || hintsBlocked || hState.retryUsed || currentQuestionRetryArmed || beerBalance < HINT_COSTS.retry;
+        btnHost.disabled = currentQuestionAnswered || isGeneratingHostHint || hintsBlocked || hState.hostUsed || beerBalance < HINT_COSTS.host;
+
+        if (hintsPanel) {
+            hintsPanel.classList.toggle('opacity-60', hintsBlocked);
+        }
 
         [btn5050, btnRetry, btnHost].forEach(btn => {
             if (btn.disabled) {
@@ -1661,7 +1691,9 @@
         });
 
         if (statusText) {
-            if (isGeneratingHostHint) {
+            if (hintsBlocked) {
+                statusText.innerText = '🔒 Недоступно для этого типа';
+            } else if (isGeneratingHostHint) {
                 statusText.innerText = '🤖 Подбираю намек...';
             } else if (currentQuestionRetryArmed) {
                 statusText.innerText = '🛡️ Пробник активен';
@@ -1824,7 +1856,7 @@
 
     async function useHint5050() {
         const q = currentQuiz?.questions?.[currentQIndex];
-        if (!q || currentQuestionAnswered || isMatchingQuestion(q)) return;
+        if (!q || currentQuestionAnswered || areHintsBlockedForQuestion(q)) return;
         const qKey = getCurrentQuestionKey(q);
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.fiftyUsed) return;
@@ -1873,7 +1905,7 @@
 
     async function useHintRetry() {
         const q = currentQuiz?.questions?.[currentQIndex];
-        if (!q || currentQuestionAnswered || isMatchingQuestion(q)) return;
+        if (!q || currentQuestionAnswered || areHintsBlockedForQuestion(q)) return;
         const qKey = getCurrentQuestionKey(q);
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.retryUsed || currentQuestionRetryArmed) return;
@@ -1900,7 +1932,7 @@
 
     async function useHintHost() {
         const q = currentQuiz?.questions?.[currentQIndex];
-        if (!q || currentQuestionAnswered || isGeneratingHostHint) return;
+        if (!q || currentQuestionAnswered || isGeneratingHostHint || areHintsBlockedForQuestion(q)) return;
         const qKey = getCurrentQuestionKey(q);
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.hostUsed) return;
@@ -1944,6 +1976,147 @@
         updateHintButtonsState();
     }
 
+    function getMatchingPairIndexForRight(rightIdx) {
+        const found = currentMatchingSelections.findIndex(v => v === rightIdx);
+        return found === -1 ? null : found;
+    }
+
+    function selectMatchingLeft(leftIdx) {
+        if (currentQuestionAnswered) return;
+        if (selectedMatchingLeftIdx === leftIdx && currentMatchingSelections[leftIdx] !== null) {
+            currentMatchingSelections[leftIdx] = null;
+        } else {
+            selectedMatchingLeftIdx = leftIdx;
+        }
+        const q = currentQuiz?.questions?.[currentQIndex];
+        const matchData = q ? parseMatchingOptions(q.options) : null;
+        if (matchData) {
+            renderMatchingBoard(matchData, document.getElementById('q-options'));
+        }
+    }
+
+    function selectMatchingRight(rightIdx) {
+        if (currentQuestionAnswered) return;
+        const q = currentQuiz?.questions?.[currentQIndex];
+        const matchData = q ? parseMatchingOptions(q.options) : null;
+        if (!matchData) return;
+
+        let targetLeft = selectedMatchingLeftIdx;
+        if (targetLeft === null) {
+            targetLeft = currentMatchingSelections.findIndex(v => v === null);
+            if (targetLeft === -1) targetLeft = 0;
+        }
+
+        const prevLeft = currentMatchingSelections.findIndex(v => v === rightIdx);
+        if (prevLeft !== -1 && prevLeft !== targetLeft) {
+            currentMatchingSelections[prevLeft] = null;
+        }
+
+        currentMatchingSelections[targetLeft] = rightIdx;
+
+        const nextFreeLeft = currentMatchingSelections.findIndex(v => v === null);
+        selectedMatchingLeftIdx = nextFreeLeft !== -1 ? nextFreeLeft : null;
+
+        renderMatchingBoard(matchData, document.getElementById('q-options'));
+    }
+
+    function resetMatchingSelections() {
+        if (currentQuestionAnswered) return;
+        currentMatchingSelections = [null, null, null];
+        selectedMatchingLeftIdx = 0;
+        const q = currentQuiz?.questions?.[currentQIndex];
+        const matchData = q ? parseMatchingOptions(q.options) : null;
+        if (matchData) {
+            renderMatchingBoard(matchData, document.getElementById('q-options'));
+        }
+    }
+
+    function renderMatchingBoard(matchData, optionsContainer, verification = null) {
+        const allPaired = currentMatchingSelections.every(v => v !== null && v !== undefined);
+
+        const leftHtml = matchData.left.map((txt, i) => {
+            const isSelected = !currentQuestionAnswered && selectedMatchingLeftIdx === i;
+            const isPaired = currentMatchingSelections[i] !== null && currentMatchingSelections[i] !== undefined;
+            const style = MATCHING_PAIR_STYLES[i];
+            const ringClass = isSelected ? 'ring-2 ring-indigo-500 border-indigo-500' : '';
+
+            let cardClass = isPaired ? style.card : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300';
+            if (verification && verification.leftStatus) {
+                cardClass = verification.leftStatus[i]
+                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                    : 'bg-rose-50 border-rose-400 text-rose-950';
+            }
+
+            const badgeHtml = isPaired
+                ? `<span class="w-5 h-5 rounded-full ${style.badge} text-[10px] font-bold inline-flex items-center justify-center shrink-0">${style.label}</span>`
+                : `<span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold inline-flex items-center justify-center shrink-0">${i + 1}</span>`;
+
+            return `
+                <button type="button" onclick="selectMatchingLeft(${i})" ${currentQuestionAnswered ? 'disabled' : ''} class="w-full text-left p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${cardClass} ${ringClass}">
+                    ${badgeHtml}
+                    <span class="leading-snug">${txt}</span>
+                </button>
+            `;
+        }).join('');
+
+        const rightHtml = matchData.right.map((txt, rIdx) => {
+            const pairedLeftIdx = getMatchingPairIndexForRight(rIdx);
+            const isPaired = pairedLeftIdx !== null;
+            const style = isPaired ? MATCHING_PAIR_STYLES[pairedLeftIdx] : null;
+
+            let cardClass = isPaired ? style.card : 'bg-amber-50/60 border-amber-200 text-slate-800 hover:border-amber-400';
+            if (verification && verification.rightStatus) {
+                if (verification.rightStatus[rIdx] === true) {
+                    cardClass = 'bg-emerald-50 border-emerald-400 text-emerald-950';
+                } else if (verification.rightStatus[rIdx] === false) {
+                    cardClass = 'bg-rose-50 border-rose-400 text-rose-950';
+                }
+            }
+
+            const badgeHtml = isPaired
+                ? `<span class="w-5 h-5 rounded-full ${style.badge} text-[10px] font-bold inline-flex items-center justify-center shrink-0">${style.label}</span>`
+                : `<span class="w-5 h-5 rounded-full bg-white border border-amber-200 text-amber-700 text-[10px] font-bold inline-flex items-center justify-center shrink-0">${rIdx + 1}</span>`;
+
+            return `
+                <button type="button" onclick="selectMatchingRight(${rIdx})" ${currentQuestionAnswered ? 'disabled' : ''} class="w-full text-left p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${cardClass}">
+                    ${badgeHtml}
+                    <span class="leading-snug">${txt}</span>
+                </button>
+            `;
+        }).join('');
+
+        const activeHint = currentQuestionAnswered
+            ? 'Ответ зафиксирован'
+            : (selectedMatchingLeftIdx !== null
+                ? `Выбран левый пункт №${selectedMatchingLeftIdx + 1} — нажмите на пару справа`
+                : 'Все 3 пары собраны — нажмите «Проверить сопоставление»');
+
+        optionsContainer.innerHTML = `
+            <div class="text-[11px] text-indigo-700 bg-indigo-50/80 border border-indigo-200 rounded-xl px-3 py-1.5 text-center font-medium">
+                ${activeHint}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div class="space-y-1.5">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase px-1">Столбик А</div>
+                    ${leftHtml}
+                </div>
+                <div class="space-y-1.5">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase px-1">Столбик Б</div>
+                    ${rightHtml}
+                </div>
+            </div>
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="resetMatchingSelections()" ${currentQuestionAnswered ? 'disabled' : ''} class="w-1/3 glass-btn hover:bg-slate-50 text-slate-700 font-semibold py-3 rounded-2xl transition-all text-xs border border-slate-200 disabled:opacity-45">
+                    ↺ Сбросить
+                </button>
+                <button id="submit-matching-btn" type="button" onclick="submitMatchingAnswer()" ${(!allPaired || currentQuestionAnswered) ? 'disabled' : ''} class="w-2/3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-3 rounded-2xl transition-all shadow-md shadow-blue-600/20 text-xs sm:text-sm disabled:opacity-45 disabled:cursor-not-allowed">
+                    ✅ Проверить сопоставление
+                </button>
+            </div>
+            <div id="matching-feedback" class="hidden p-2.5 rounded-xl text-xs font-semibold border"></div>
+        `;
+    }
+
     function renderQuestion() {
         const answeredIds = new Set(sessionResults.map(r => r.question_id));
         while (currentQIndex < currentQuiz.questions.length && answeredIds.has(currentQuiz.questions[currentQIndex].id)) {
@@ -1968,7 +2141,8 @@
         currentQuestionAnswered = false;
         currentQuestionRetryArmed = false;
         pendingSelectedOptionIdx = null;
-        currentMatchingSelections = [0, 1, 2];
+        currentMatchingSelections = [null, null, null];
+        selectedMatchingLeftIdx = 0;
         eliminatedOptionsForCurrentQ = new Set(hState.eliminated || []);
         disabledWrongOptionsForCurrentQ = new Set();
 
@@ -1978,7 +2152,7 @@
         questionStartTime = Date.now();
 
         const hintBox = document.getElementById('hint-message-box');
-        if (hState.hostHintText) {
+        if (!areHintsBlockedForQuestion(q) && hState.hostHintText) {
             hintBox.innerHTML = `💡 <b>Хмельной намек:</b> ${hState.hostHintText}`;
             hintBox.classList.remove('hidden');
         } else {
@@ -1994,51 +2168,7 @@
 
         const matchData = parseMatchingOptions(q.options);
         if (matchData) {
-            const leftHtml = matchData.left.map((txt, i) => `
-                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                    <span class="text-indigo-600 font-bold">${i + 1}.</span>
-                    <span>${txt}</span>
-                </div>
-            `).join('');
-
-            const rightHtml = matchData.right.map((txt, i) => `
-                <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                    <span class="text-amber-700 font-bold">${i + 1}.</span>
-                    <span>${txt}</span>
-                </div>
-            `).join('');
-
-            const selectorsHtml = matchData.left.map((txt, i) => `
-                <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs">
-                    <span class="font-medium text-slate-700 truncate">${i + 1}. ${txt}</span>
-                    <select onchange="currentMatchingSelections[${i}] = parseInt(this.value, 10)" class="match-select px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 shrink-0">
-                        <option value="0" ${currentMatchingSelections[i] === 0 ? 'selected' : ''}>→ 1</option>
-                        <option value="1" ${currentMatchingSelections[i] === 1 ? 'selected' : ''}>→ 2</option>
-                        <option value="2" ${currentMatchingSelections[i] === 2 ? 'selected' : ''}>→ 3</option>
-                    </select>
-                </div>
-            `).join('');
-
-            optionsContainer.innerHTML = `
-                <div class="grid grid-cols-2 gap-2">
-                    <div class="space-y-1.5">
-                        <div class="text-[10px] font-bold text-slate-500 uppercase px-1">Столбик А</div>
-                        ${leftHtml}
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-[10px] font-bold text-slate-500 uppercase px-1">Столбик Б</div>
-                        ${rightHtml}
-                    </div>
-                </div>
-                <div class="space-y-1.5 pt-1">
-                    <div class="text-[10px] font-bold text-indigo-600 uppercase px-1">Выберите соответствия:</div>
-                    ${selectorsHtml}
-                </div>
-                <button id="submit-matching-btn" onclick="submitMatchingAnswer()" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-3 rounded-2xl transition-all shadow-md shadow-blue-600/20 text-xs sm:text-sm">
-                    ✅ Проверить сопоставление
-                </button>
-                <div id="matching-feedback" class="hidden p-2.5 rounded-xl text-xs font-semibold border"></div>
-            `;
+            renderMatchingBoard(matchData, optionsContainer);
         } else {
             q.options.forEach((opt, oIdx) => {
                 const isEliminated = eliminatedOptionsForCurrentQ.has(oIdx);
@@ -2068,8 +2198,22 @@
         const matchData = parseMatchingOptions(q.options);
         if (!matchData) return;
 
+        if (currentMatchingSelections.some(v => v === null || v === undefined)) {
+            alert('Сначала сопоставьте все 3 пары!');
+            return;
+        }
+
         currentQuestionAnswered = true;
-        const isCorrect = matchData.pairs.every((expectedIdx, i) => currentMatchingSelections[i] === expectedIdx);
+        const leftStatus = matchData.pairs.map((expectedIdx, i) => currentMatchingSelections[i] === expectedIdx);
+        const rightStatus = [null, null, null];
+        leftStatus.forEach((ok, i) => {
+            const chosenRight = currentMatchingSelections[i];
+            if (chosenRight !== null && chosenRight !== undefined) {
+                rightStatus[chosenRight] = ok;
+            }
+        });
+
+        const isCorrect = leftStatus.every(Boolean);
         const timeSpentSec = Math.max(1, Math.round((Date.now() - questionStartTime) / 1000));
 
         sessionResults.push({
@@ -2083,9 +2227,8 @@
         });
         document.getElementById('q-progress-badge').innerText = `Отвечено: ${sessionResults.length}/${currentQuiz.questions.length}`;
 
-        const submitBtn = document.getElementById('submit-matching-btn');
-        if (submitBtn) submitBtn.disabled = true;
-        document.querySelectorAll('.match-select').forEach(sel => { sel.disabled = true; });
+        const optionsContainer = document.getElementById('q-options');
+        renderMatchingBoard(matchData, optionsContainer, { leftStatus, rightStatus });
 
         const feedbackEl = document.getElementById('matching-feedback');
         if (feedbackEl) {
