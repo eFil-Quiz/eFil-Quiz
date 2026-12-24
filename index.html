@@ -21,8 +21,8 @@
             --accent-primary: #3B82F6;
             --accent-primary-dark: #2563EB;
         }
-        body { 
-            font-family: 'Plus Jakarta Sans', sans-serif; 
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
             background-color: var(--bg-page);
             background-image: linear-gradient(135deg, #B8C4D4 0%, #D5DEE9 42%, #E6ECF3 76%, #F3EFE4 100%);
             background-attachment: fixed;
@@ -185,7 +185,7 @@
 <body class="flex justify-center items-center min-h-screen p-3 sm:p-6">
 
 <div class="glass-card rounded-[36px] max-w-lg w-full p-5 sm:p-8 relative overflow-hidden transition-all">
-    
+
     <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
     <div class="mb-4 pb-3 border-b border-slate-200/80 text-xs sm:text-sm text-slate-500 space-y-2">
         <div class="flex justify-between items-center gap-2">
@@ -232,7 +232,7 @@
 
     <!-- ЭКРАН ВЫБОРА НИКА -->
     <div id="nickname-screen" class="hidden animate-fade-in">
-        <h2 class="text-2xl font-bold mb-2 text-slate-900">Как вас называть? 🎮</h2>
+        <h2 class="text-2xl font-bold mb-2 text-slate-900">Как к вам обращаться ? 🎮</h2>
         <p class="text-slate-500 text-xs sm:text-sm mb-6">Выберите уникальный никнейм, который будет отображаться в общих результатах таблиц.</p>
         <div class="space-y-4">
             <div>
@@ -259,13 +259,13 @@
             </div>
             <span class="text-amber-600 group-hover:translate-x-1 transition-transform text-lg font-bold">›</span>
         </div>
-        
+
         <div class="flex justify-between items-center pt-1">
             <h1 class="text-lg sm:text-xl font-bold flex items-center gap-2 text-slate-900">Доступные викторины <span class="text-sm">🎯</span></h1>
         </div>
-        
+
         <div id="quiz-list" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1"></div>
-        
+
         <!-- Панель администратора -->
         <div id="admin-controls" class="hidden mt-3 organizer-panel-box">
             <p class="text-[11px] font-bold text-indigo-600 uppercase tracking-wider mb-2.5">Панель организатора</p>
@@ -297,8 +297,8 @@
                 <input type="text" id="quiz-winner-input" placeholder="Ник победителя" class="w-full px-3.5 py-2.5 bg-emerald-50/50 border border-emerald-200 rounded-2xl text-slate-800 focus:outline-none focus:border-emerald-500 text-sm">
             </div>
         </div>
-        
-        <div id="questions-container" class="space-y-3 max-h-[220px] overflow-y-auto pr-1 mb-3"></div>
+
+        <div id="questions-container" class="space-y-3 max-h-[240px] overflow-y-auto pr-1 mb-3"></div>
 
         <button onclick="addQuestionField()" class="w-full glass-btn hover:bg-slate-50 text-slate-700 font-semibold py-2 rounded-2xl transition-all text-xs mb-2 border border-slate-200">
             ➕ Добавить вопрос
@@ -340,11 +340,11 @@
             </div>
             <div id="hint-message-box" class="hidden text-[11px] px-2.5 py-1.5 rounded-xl bg-white/90 border border-teal-200 text-slate-700"></div>
         </div>
-        
+
         <div id="media-container" class="flex flex-col items-center my-1"></div>
         <h2 id="q-title" class="text-base sm:text-lg font-bold text-center text-slate-900 px-1 tracking-wide">Загрузка...</h2>
         <div id="q-options" class="space-y-2 pt-1"></div>
-        
+
         <div class="mt-3 space-y-2 pt-2.5 border-t border-slate-200">
             <button id="next-q-btn" class="hidden w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-3 rounded-2xl transition-all shadow-md shadow-blue-600/20 animate-fade-in text-sm" onclick="nextQuestion()">
                 Следующий вопрос ➡️
@@ -366,7 +366,7 @@
             <span class="font-semibold uppercase tracking-wider text-amber-600">⚡ Тай-брейк: Раунд на выявление победителя</span>
             <div id="tb-round-badge" class="text-slate-500">Участников: 0</div>
         </div>
-        
+
         <div class="p-2.5 bg-amber-50 border border-amber-200 rounded-2xl text-[11px] text-amber-800" id="tb-info-box">
             Участники раунда:
         </div>
@@ -377,7 +377,7 @@
 
         <div id="tb-answer-feedback" class="hidden p-2.5 rounded-2xl text-xs font-semibold border"></div>
         <div id="tb-status-box" class="hidden p-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-700 space-y-1"></div>
-        
+
         <div class="mt-3 pt-2.5 border-t border-slate-200 space-y-2">
             <button id="tb-wait-btn" class="hidden w-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold py-2.5 rounded-2xl transition-all border border-amber-300 text-xs" onclick="evaluateTiebreakRound()">
                 ⏳ Ожидание остальных участников... (Проверить ответы)
@@ -406,7 +406,7 @@
         <h2 class="text-lg sm:text-xl font-bold mb-0.5 text-slate-900">Итоги викторины! 🎉</h2>
         <p id="res-summary" class="text-xs font-semibold text-blue-600"></p>
         <p id="res-beer-reward" class="text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-xl px-2.5 py-1.5"></p>
-        
+
         <div id="winner-badge-container" class="hidden p-2 bg-emerald-50 border border-emerald-200 rounded-2xl text-center">
             <span class="text-[10px] text-emerald-600 font-semibold uppercase tracking-wider">🏆 Победитель викторины:</span>
             <div id="winner-name-display" class="text-sm font-bold text-emerald-700"></div>
@@ -478,7 +478,7 @@
     <div id="monthly-screen" class="hidden animate-fade-in">
         <h2 class="text-lg font-bold mb-1 text-slate-900">🏆 Топ месяца (Победы)</h2>
         <p class="text-slate-500 text-xs mb-2.5">Рейтинг участников по количеству побед:</p>
-        
+
         <div class="mb-2.5">
             <label class="block text-xs font-semibold text-slate-600 mb-1">Выберите месяц:</label>
             <select id="monthly-select" onchange="renderMonthlyLeaderboard()" class="w-full px-3.5 py-2.5 bg-amber-50/50 border border-amber-200 rounded-2xl text-slate-800 focus:outline-none focus:border-amber-500 text-xs">
@@ -583,6 +583,25 @@
         return `${minutes}м ${String(seconds).padStart(2, '0')}с`;
     }
 
+    function parseMatchingOptions(options) {
+        if (!Array.isArray(options)) return null;
+        if (options.length === 1 && typeof options[0] === 'string' && options[0].startsWith('__MATCHING__:')) {
+            try {
+                const parsed = JSON.parse(options[0].slice('__MATCHING__:'.length));
+                if (parsed && parsed.type === 'matching' && Array.isArray(parsed.left) && Array.isArray(parsed.right)) {
+                    return parsed;
+                }
+            } catch (e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    function isMatchingQuestion(q) {
+        return Boolean(q && (q.category === 'Сопоставление' || parseMatchingOptions(q.options)));
+    }
+
     const HINT_COSTS = {
         retry: 15,
         fifty: 10,
@@ -613,7 +632,8 @@
     let isGeneratingHostHint = false;
     let pendingSelectedOptionIdx = null;
     let pendingTiebreakOptionIdx = null;
-    
+    let currentMatchingSelections = [0, 1, 2];
+
     let questionStartTime = 0;
     let sessionStartTime = 0;
     let skippedQuestionIndices = [];
@@ -1025,12 +1045,12 @@
     }
 
     function updateUserDisplay() {
-        document.getElementById('user-info-display').innerHTML = `👤 ${currentNickname} (${currentUser.email}) <button onclick="promptChangeNickname()" class="ml-2 text-blue-600 hover:underline">✏️ Сменить</button>`;
+        document.getElementById('user-info-display').innerHTML = `👤 ${currentNickname} <button onclick="promptChangeNickname()" class="ml-2 text-blue-600 hover:underline">✏️ Сменить</button>`;
         document.getElementById('logout-btn').classList.remove('hidden');
     }
 
     async function promptChangeNickname() {
-        const newNick = prompt('Введите новый никнейм:', currentNickname);
+        const newNick = prompt('Как к вам обращаться ?', currentNickname);
         if (!newNick || !newNick.trim()) return;
         const trimmed = newNick.trim();
         const { error } = await supabaseClient.auth.updateUser({ data: { nickname: trimmed } });
@@ -1115,7 +1135,7 @@
         editingQuizId = quizToEdit ? quizToEdit.id : null;
         document.getElementById('creator-screen-title').innerText = quizToEdit ? 'Редактирование викторины ✍️' : 'Конструктор викторины ✨';
         document.getElementById('quiz-title-input').value = quizToEdit ? quizToEdit.title : '';
-        
+
         const closingInput = document.getElementById('quiz-closing-input');
         if (quizToEdit && quizToEdit.closing_at) {
             const d = new Date(quizToEdit.closing_at);
@@ -1258,7 +1278,7 @@
             }
 
             let winnerBadge = q.winner_name ? `<span class="text-[11px] text-emerald-600 font-medium block mt-0.5">🏆 Победитель: ${q.winner_name}</span>` : '';
-            
+
             let closingBadge = '';
             if (q.closing_at) {
                 const formattedDate = new Date(q.closing_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -1324,13 +1344,58 @@
         fileInput.value = '';
     }
 
+    function renumberQuestionBlocks() {
+        const blocks = document.querySelectorAll('#questions-container .question-block');
+        blocks.forEach((block, i) => {
+            const label = block.querySelector('.q-number-label');
+            if (label) label.innerText = `Вопрос ${i + 1}`;
+        });
+    }
+
+    function updateQuestionBlockMode(block, existingData = null) {
+        const catSelect = block.querySelector('.q-cat');
+        const cat = catSelect.value;
+        const standardBox = block.querySelector('.q-standard-options');
+        const tfBox = block.querySelector('.q-tf-options');
+        const matchBox = block.querySelector('.q-matching-options');
+
+        standardBox.classList.add('hidden');
+        tfBox.classList.add('hidden');
+        matchBox.classList.add('hidden');
+
+        if (cat === 'Правда или ложь') {
+            tfBox.classList.remove('hidden');
+            const correctIdx = existingData && typeof existingData.correct_index === 'number' ? existingData.correct_index : 0;
+            const tfSelect = block.querySelector('.q-tf-correct');
+            if (tfSelect) tfSelect.value = String(correctIdx === 1 ? 1 : 0);
+        } else if (cat === 'Сопоставление') {
+            matchBox.classList.remove('hidden');
+            const parsed = existingData ? parseMatchingOptions(existingData.options) : null;
+            const leftVals = parsed?.left || ['', '', ''];
+            const rightVals = parsed?.right || ['', '', ''];
+            const pairs = parsed?.pairs || [0, 1, 2];
+
+            [0, 1, 2].forEach(i => {
+                const lInput = block.querySelector(`.m-left-${i}`);
+                const rInput = block.querySelector(`.m-right-${i}`);
+                const pSelect = block.querySelector(`.m-pair-${i}`);
+                if (lInput) lInput.value = leftVals[i] || '';
+                if (rInput) rInput.value = rightVals[i] || '';
+                if (pSelect) pSelect.value = String(pairs[i] ?? i);
+            });
+        } else {
+            standardBox.classList.remove('hidden');
+        }
+    }
+
     function addQuestionField(existingData = null, customNum = null) {
         const container = document.getElementById('questions-container');
         const count = customNum || (container.getElementsByClassName('question-block').length + 1);
         const qText = existingData ? existingData.question_text : '';
-        const qCat = existingData ? (existingData.category || 'Общие') : 'Общие';
+        const parsedMatch = existingData ? parseMatchingOptions(existingData.options) : null;
+        const qCat = existingData ? (existingData.category || (parsedMatch ? 'Сопоставление' : 'Общие')) : 'Общие';
         const qMedia = existingData ? (existingData.media_url || '') : '';
-        const opts = existingData && existingData.options ? existingData.options : ['', '', '', ''];
+        const opts = existingData && Array.isArray(existingData.options) && !parsedMatch ? existingData.options : ['', '', '', ''];
         const correctVal = existingData && typeof existingData.correct_index === 'number' ? (existingData.correct_index + 1) : 1;
 
         const categoriesList = [
@@ -1340,7 +1405,7 @@
             "География", "Математика", "Геометрия", "Искусство", "Физика",
             "Химия", "Биология", "Другое", "Интернет", "Информатика",
             "Еда и кулинария", "Мифология", "Логика и загадки",
-            "Животные", "Охота/Рыбалка"
+            "Животные", "Охота/Рыбалка", "Правда или ложь", "Сопоставление"
         ].sort((a, b) => a.localeCompare(b, 'ru'));
 
         let optionsHtml = categoriesList.map(cat => `<option value="${cat}" ${cat === qCat ? 'selected' : ''}>${cat}</option>`).join('');
@@ -1348,8 +1413,13 @@
         const block = document.createElement('div');
         block.className = 'question-block glass-btn p-3 rounded-2xl space-y-2.5 animate-fade-in border border-slate-200';
         block.innerHTML = `
-            <div class="flex justify-between items-center"><span class="text-xs font-bold text-slate-500">Вопрос ${count}</span></div>
-            <input type="text" class="q-text w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800" placeholder="Текст вопроса" value="${qText}">
+            <div class="flex justify-between items-center">
+                <span class="q-number-label text-xs font-bold text-slate-500">Вопрос ${count}</span>
+                <button type="button" class="remove-question-btn text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-all" title="Удалить вопрос">
+                    🗑️ Удалить
+                </button>
+            </div>
+            <input type="text" class="q-text w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800" placeholder="Текст вопроса (например: Сопоставьте даты с их событиями)" value="${qText}">
             <div class="grid grid-cols-2 gap-2">
                 <select class="q-cat w-full px-2 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800">${optionsHtml}</select>
                 <div class="flex gap-1">
@@ -1361,19 +1431,73 @@
                 </div>
             </div>
             <div class="q-upload-status text-[10px] text-slate-500"></div>
-            <div class="grid grid-cols-2 gap-2">
-                <input type="text" class="opt-0 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 1" value="${opts[0]}">
-                <input type="text" class="opt-1 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 2" value="${opts[1]}">
-                <input type="text" class="opt-2 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 3" value="${opts[2]}">
-                <input type="text" class="opt-3 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 4" value="${opts[3]}">
+
+            <!-- Стандартные 4 варианта -->
+            <div class="q-standard-options space-y-2">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" class="opt-0 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 1" value="${opts[0] || ''}">
+                    <input type="text" class="opt-1 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 2" value="${opts[1] || ''}">
+                    <input type="text" class="opt-2 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 3" value="${opts[2] || ''}">
+                    <input type="text" class="opt-3 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 4" value="${opts[3] || ''}">
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-[11px] text-slate-500">Правильный (1-4):</label>
+                    <input type="number" class="q-correct w-14 px-2 py-1 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-center text-slate-800" min="1" max="4" value="${correctVal}">
+                </div>
             </div>
-            <div class="flex items-center gap-2">
-                <label class="text-[11px] text-slate-500">Правильный (1-4):</label>
-                <input type="number" class="q-correct w-14 px-2 py-1 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-center text-slate-800" min="1" max="4" value="${correctVal}">
-            </div>`;
+
+            <!-- Правда или ложь -->
+            <div class="q-tf-options hidden bg-indigo-50/60 border border-indigo-200 rounded-xl p-2.5 space-y-2">
+                <div class="text-[11px] font-semibold text-indigo-800">Варианты ответа: Правда / Ложь</div>
+                <div class="flex items-center gap-2">
+                    <label class="text-[11px] text-slate-600">Правильный ответ:</label>
+                    <select class="q-tf-correct px-2.5 py-1 bg-white border border-indigo-200 rounded-xl text-xs text-slate-800 font-semibold">
+                        <option value="0">Правда</option>
+                        <option value="1">Ложь</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Сопоставление (3 слева, 3 справа, выбор пары) -->
+            <div class="q-matching-options hidden bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 space-y-2">
+                <div class="text-[11px] font-semibold text-amber-900">Сопоставление (укажите пары: какой правый пункт подходит к левому)</div>
+                <div class="grid grid-cols-12 gap-1.5 text-[10px] font-bold text-slate-500 px-0.5">
+                    <div class="col-span-5">Левый столбик</div>
+                    <div class="col-span-5">Правый столбик</div>
+                    <div class="col-span-2 text-center">Пара</div>
+                </div>
+                ${[0, 1, 2].map(i => `
+                    <div class="grid grid-cols-12 gap-1.5 items-center">
+                        <input type="text" class="m-left-${i} col-span-5 px-2 py-1.5 bg-white border border-amber-200 rounded-lg text-xs text-slate-800" placeholder="Левый ${i + 1}">
+                        <input type="text" class="m-right-${i} col-span-5 px-2 py-1.5 bg-white border border-amber-200 rounded-lg text-xs text-slate-800" placeholder="Правый ${i + 1}">
+                        <select class="m-pair-${i} col-span-2 px-1 py-1.5 bg-white border border-amber-200 rounded-lg text-xs text-center font-semibold text-amber-900">
+                            <option value="0">1</option>
+                            <option value="1">2</option>
+                            <option value="2">3</option>
+                        </select>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+
+        const removeBtn = block.querySelector('.remove-question-btn');
+        removeBtn.addEventListener('click', () => {
+            const totalBlocks = container.querySelectorAll('.question-block').length;
+            if (totalBlocks <= 1) {
+                alert('В викторине должен остаться хотя бы один вопрос.');
+                return;
+            }
+            block.remove();
+            renumberQuestionBlocks();
+        });
+
+        const catSelect = block.querySelector('.q-cat');
+        catSelect.addEventListener('change', () => updateQuestionBlockMode(block));
 
         const fileInput = block.querySelector('.q-file-input');
         fileInput.addEventListener('change', () => handleMediaFileUpload(fileInput, block));
+
+        updateQuestionBlockMode(block, existingData);
         container.appendChild(block);
     }
 
@@ -1385,20 +1509,52 @@
         const closingAt = closingInputVal ? new Date(closingInputVal).toISOString() : null;
 
         const blocks = document.getElementsByClassName('question-block');
+        if (blocks.length === 0) { alert('Добавьте хотя бы один вопрос!'); return; }
+
         let questionsToSave = [];
         for (let block of blocks) {
             const text = block.getElementsByClassName('q-text')[0].value.trim();
             const category = block.getElementsByClassName('q-cat')[0].value;
             const mediaUrl = block.getElementsByClassName('q-media')[0].value.trim();
-            const opts = [
-                block.getElementsByClassName('opt-0')[0].value.trim(),
-                block.getElementsByClassName('opt-1')[0].value.trim(),
-                block.getElementsByClassName('opt-2')[0].value.trim(),
-                block.getElementsByClassName('opt-3')[0].value.trim()
-            ];
-            const correct = parseInt(block.getElementsByClassName('q-correct')[0].value) - 1;
-            if (!text || opts.some(o => !o)) { alert('Заполните все варианты!'); return; }
-            questionsToSave.push({ question_text: text, category, media_url: mediaUrl, options: opts, correct_index: correct });
+            if (!text) { alert('Заполните текст всех вопросов!'); return; }
+
+            if (category === 'Правда или ложь') {
+                const correct = parseInt(block.querySelector('.q-tf-correct').value, 10);
+                questionsToSave.push({
+                    question_text: text,
+                    category,
+                    media_url: mediaUrl,
+                    options: ['Правда', 'Ложь'],
+                    correct_index: correct === 1 ? 1 : 0
+                });
+            } else if (category === 'Сопоставление') {
+                const left = [0, 1, 2].map(i => block.querySelector(`.m-left-${i}`).value.trim());
+                const right = [0, 1, 2].map(i => block.querySelector(`.m-right-${i}`).value.trim());
+                const pairs = [0, 1, 2].map(i => parseInt(block.querySelector(`.m-pair-${i}`).value, 10));
+
+                if (left.some(v => !v) || right.some(v => !v)) {
+                    alert('Заполните все 3 поля слева и 3 поля справа для вопроса на сопоставление!');
+                    return;
+                }
+                const payloadObj = { type: 'matching', left, right, pairs };
+                questionsToSave.push({
+                    question_text: text,
+                    category,
+                    media_url: mediaUrl,
+                    options: ['__MATCHING__:' + JSON.stringify(payloadObj)],
+                    correct_index: 0
+                });
+            } else {
+                const opts = [
+                    block.getElementsByClassName('opt-0')[0].value.trim(),
+                    block.getElementsByClassName('opt-1')[0].value.trim(),
+                    block.getElementsByClassName('opt-2')[0].value.trim(),
+                    block.getElementsByClassName('opt-3')[0].value.trim()
+                ];
+                const correct = parseInt(block.getElementsByClassName('q-correct')[0].value) - 1;
+                if (opts.some(o => !o)) { alert('Заполните все варианты!'); return; }
+                questionsToSave.push({ question_text: text, category, media_url: mediaUrl, options: opts, correct_index: correct });
+            }
         }
 
         if (editingQuizId) {
@@ -1489,10 +1645,11 @@
 
         if (!btn5050 || !btnRetry || !btnHost) return;
 
-        const wrongAvailableCount = q.options.filter((_, idx) => idx !== q.correct_index && !eliminatedOptionsForCurrentQ.has(idx)).length;
+        const isMatch = isMatchingQuestion(q);
+        const wrongAvailableCount = isMatch ? 0 : q.options.filter((_, idx) => idx !== q.correct_index && !eliminatedOptionsForCurrentQ.has(idx)).length;
 
-        btn5050.disabled = currentQuestionAnswered || isGeneratingHostHint || hState.fiftyUsed || wrongAvailableCount < 2 || beerBalance < HINT_COSTS.fifty;
-        btnRetry.disabled = currentQuestionAnswered || isGeneratingHostHint || hState.retryUsed || currentQuestionRetryArmed || beerBalance < HINT_COSTS.retry;
+        btn5050.disabled = currentQuestionAnswered || isGeneratingHostHint || isMatch || hState.fiftyUsed || wrongAvailableCount < 2 || beerBalance < HINT_COSTS.fifty;
+        btnRetry.disabled = currentQuestionAnswered || isGeneratingHostHint || isMatch || hState.retryUsed || currentQuestionRetryArmed || beerBalance < HINT_COSTS.retry;
         btnHost.disabled = currentQuestionAnswered || isGeneratingHostHint || hState.hostUsed || beerBalance < HINT_COSTS.host;
 
         [btn5050, btnRetry, btnHost].forEach(btn => {
@@ -1667,7 +1824,7 @@
 
     async function useHint5050() {
         const q = currentQuiz?.questions?.[currentQIndex];
-        if (!q || currentQuestionAnswered) return;
+        if (!q || currentQuestionAnswered || isMatchingQuestion(q)) return;
         const qKey = getCurrentQuestionKey(q);
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.fiftyUsed) return;
@@ -1716,7 +1873,7 @@
 
     async function useHintRetry() {
         const q = currentQuiz?.questions?.[currentQIndex];
-        if (!q || currentQuestionAnswered) return;
+        if (!q || currentQuestionAnswered || isMatchingQuestion(q)) return;
         const qKey = getCurrentQuestionKey(q);
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.retryUsed || currentQuestionRetryArmed) return;
@@ -1767,7 +1924,10 @@
         updateHintButtonsState();
         showHintMessage('🤖 Анализирую ответ и подбираю хмельной намек...');
 
-        const correctAnswerText = Array.isArray(q.options) ? q.options[q.correct_index] : '';
+        const matchData = parseMatchingOptions(q.options);
+        const correctAnswerText = matchData
+            ? matchData.left.map((l, i) => `${l} — ${matchData.right[matchData.pairs[i]]}`).join('; ')
+            : (Array.isArray(q.options) ? q.options[q.correct_index] : '');
         let hintText = '';
         try {
             hintText = await generateOpenAiHintForQuestion(currentQuiz, q, correctAnswerText);
@@ -1808,6 +1968,7 @@
         currentQuestionAnswered = false;
         currentQuestionRetryArmed = false;
         pendingSelectedOptionIdx = null;
+        currentMatchingSelections = [0, 1, 2];
         eliminatedOptionsForCurrentQ = new Set(hState.eliminated || []);
         disabledWrongOptionsForCurrentQ = new Set();
 
@@ -1830,13 +1991,63 @@
 
         const optionsContainer = document.getElementById('q-options');
         optionsContainer.innerHTML = '';
-        q.options.forEach((opt, oIdx) => {
-            const isEliminated = eliminatedOptionsForCurrentQ.has(oIdx);
-            const cls = isEliminated
-                ? 'w-full text-center px-4 py-3 glass-btn text-slate-400 rounded-2xl text-xs opacity-30 line-through cursor-not-allowed'
-                : 'w-full text-center px-4 py-3 glass-btn rounded-2xl transition-all text-xs sm:text-sm font-medium text-slate-800 hover:border-blue-400';
-            optionsContainer.innerHTML += `<button onclick="selectAnswer(${oIdx})" ${isEliminated ? 'disabled' : ''} class="${cls}">${opt}</button>`;
-        });
+
+        const matchData = parseMatchingOptions(q.options);
+        if (matchData) {
+            const leftHtml = matchData.left.map((txt, i) => `
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <span class="text-indigo-600 font-bold">${i + 1}.</span>
+                    <span>${txt}</span>
+                </div>
+            `).join('');
+
+            const rightHtml = matchData.right.map((txt, i) => `
+                <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <span class="text-amber-700 font-bold">${i + 1}.</span>
+                    <span>${txt}</span>
+                </div>
+            `).join('');
+
+            const selectorsHtml = matchData.left.map((txt, i) => `
+                <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                    <span class="font-medium text-slate-700 truncate">${i + 1}. ${txt}</span>
+                    <select onchange="currentMatchingSelections[${i}] = parseInt(this.value, 10)" class="match-select px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 shrink-0">
+                        <option value="0" ${currentMatchingSelections[i] === 0 ? 'selected' : ''}>→ 1</option>
+                        <option value="1" ${currentMatchingSelections[i] === 1 ? 'selected' : ''}>→ 2</option>
+                        <option value="2" ${currentMatchingSelections[i] === 2 ? 'selected' : ''}>→ 3</option>
+                    </select>
+                </div>
+            `).join('');
+
+            optionsContainer.innerHTML = `
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="space-y-1.5">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase px-1">Столбик А</div>
+                        ${leftHtml}
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase px-1">Столбик Б</div>
+                        ${rightHtml}
+                    </div>
+                </div>
+                <div class="space-y-1.5 pt-1">
+                    <div class="text-[10px] font-bold text-indigo-600 uppercase px-1">Выберите соответствия:</div>
+                    ${selectorsHtml}
+                </div>
+                <button id="submit-matching-btn" onclick="submitMatchingAnswer()" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-3 rounded-2xl transition-all shadow-md shadow-blue-600/20 text-xs sm:text-sm">
+                    ✅ Проверить сопоставление
+                </button>
+                <div id="matching-feedback" class="hidden p-2.5 rounded-xl text-xs font-semibold border"></div>
+            `;
+        } else {
+            q.options.forEach((opt, oIdx) => {
+                const isEliminated = eliminatedOptionsForCurrentQ.has(oIdx);
+                const cls = isEliminated
+                    ? 'w-full text-center px-4 py-3 glass-btn text-slate-400 rounded-2xl text-xs opacity-30 line-through cursor-not-allowed'
+                    : 'w-full text-center px-4 py-3 glass-btn rounded-2xl transition-all text-xs sm:text-sm font-medium text-slate-800 hover:border-blue-400';
+                optionsContainer.innerHTML += `<button onclick="selectAnswer(${oIdx})" ${isEliminated ? 'disabled' : ''} class="${cls}">${opt}</button>`;
+            });
+        }
 
         const skipBtn = document.getElementById('skip-q-btn');
         if ((currentQuiz.questions.length - sessionResults.length) > 1 && !skippedQuestionIndices.includes(currentQIndex)) {
@@ -1848,6 +2059,50 @@
             document.getElementById('save-exit-btn').className = 'w-full bg-rose-50 text-rose-600 font-semibold py-2.5 rounded-2xl text-xs border border-rose-200';
         }
         document.getElementById('next-q-btn').classList.add('hidden');
+        updateHintButtonsState();
+    }
+
+    function submitMatchingAnswer() {
+        const q = currentQuiz?.questions?.[currentQIndex];
+        if (!q || currentQuestionAnswered) return;
+        const matchData = parseMatchingOptions(q.options);
+        if (!matchData) return;
+
+        currentQuestionAnswered = true;
+        const isCorrect = matchData.pairs.every((expectedIdx, i) => currentMatchingSelections[i] === expectedIdx);
+        const timeSpentSec = Math.max(1, Math.round((Date.now() - questionStartTime) / 1000));
+
+        sessionResults.push({
+            question_id: q.id,
+            question_text: q.question_text,
+            category: q.category || 'Сопоставление',
+            selected_option: 0,
+            correct_option: 0,
+            is_correct: isCorrect,
+            time_spent: timeSpentSec
+        });
+        document.getElementById('q-progress-badge').innerText = `Отвечено: ${sessionResults.length}/${currentQuiz.questions.length}`;
+
+        const submitBtn = document.getElementById('submit-matching-btn');
+        if (submitBtn) submitBtn.disabled = true;
+        document.querySelectorAll('.match-select').forEach(sel => { sel.disabled = true; });
+
+        const feedbackEl = document.getElementById('matching-feedback');
+        if (feedbackEl) {
+            feedbackEl.classList.remove('hidden');
+            const correctSummary = matchData.left.map((l, i) => `${i + 1} → ${matchData.pairs[i] + 1}`).join(', ');
+            if (isCorrect) {
+                feedbackEl.className = 'p-2.5 rounded-xl text-xs font-semibold border bg-emerald-50 border-emerald-200 text-emerald-800 animate-correct';
+                feedbackEl.innerText = `✅ Верно! Правильные пары: ${correctSummary}`;
+            } else {
+                feedbackEl.className = 'p-2.5 rounded-xl text-xs font-semibold border bg-rose-50 border-rose-200 text-rose-800 animate-wrong';
+                feedbackEl.innerText = `❌ Ошибка. Правильные пары: ${correctSummary}`;
+            }
+        }
+
+        document.getElementById('skip-q-btn').classList.add('hidden');
+        document.getElementById('save-exit-btn').className = 'w-full bg-rose-50 text-rose-600 font-semibold py-2.5 rounded-2xl text-xs border border-rose-200';
+        document.getElementById('next-q-btn').classList.remove('hidden');
         updateHintButtonsState();
     }
 
@@ -2277,7 +2532,7 @@
 
         const optionsContainer = document.getElementById('tb-options');
         optionsContainer.innerHTML = '';
-        
+
         q.options.forEach((opt, oIdx) => {
             optionsContainer.innerHTML += `<button onclick="answerTiebreak(${oIdx}, ${q.correct_index})" class="tb-opt-btn w-full text-center px-4 py-3 glass-btn rounded-2xl transition-all text-xs sm:text-sm font-medium text-slate-800 hover:border-amber-400">${opt}</button>`;
         });
@@ -2506,8 +2761,17 @@
         const container = document.getElementById('review-questions-list');
         container.innerHTML = '';
         q.questions.forEach((question, idx) => {
-            let optsHtml = question.options.map((opt, oIdx) => `<div class="p-2 rounded-xl border ${oIdx === question.correct_index ? 'text-emerald-700 font-bold bg-emerald-50 border-emerald-200' : 'text-slate-600 border-slate-200 opacity-70'} text-xs mb-1">${oIdx + 1}. ${opt}</div>`).join('');
-            container.innerHTML += `<div class="glass-btn p-3 rounded-2xl space-y-1.5 border border-slate-200"><span class="text-[10px] font-bold text-blue-600">Вопрос ${idx + 1}</span><h4 class="text-xs sm:text-sm font-bold text-slate-900">${question.question_text}</h4><div>${optsHtml}</div></div>`;
+            const matchData = parseMatchingOptions(question.options);
+            let optsHtml = '';
+            if (matchData) {
+                optsHtml = matchData.left.map((l, i) => {
+                    const rIdx = matchData.pairs[i];
+                    return `<div class="p-2 rounded-xl border text-emerald-700 font-bold bg-emerald-50 border-emerald-200 text-xs mb-1">${i + 1}. ${l} ↔ ${rIdx + 1}. ${matchData.right[rIdx]}</div>`;
+                }).join('');
+            } else {
+                optsHtml = question.options.map((opt, oIdx) => `<div class="p-2 rounded-xl border ${oIdx === question.correct_index ? 'text-emerald-700 font-bold bg-emerald-50 border-emerald-200' : 'text-slate-600 border-slate-200 opacity-70'} text-xs mb-1">${oIdx + 1}. ${opt}</div>`).join('');
+            }
+            container.innerHTML += `<div class="glass-btn p-3 rounded-2xl space-y-1.5 border border-slate-200"><span class="text-[10px] font-bold text-blue-600">Вопрос ${idx + 1} (${question.category || 'Общие'})</span><h4 class="text-xs sm:text-sm font-bold text-slate-900">${question.question_text}</h4><div>${optsHtml}</div></div>`;
         });
         showScreen('review-screen');
     }
