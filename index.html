@@ -1880,7 +1880,165 @@
         editingQuizId = null;
         showScreen('home-screen');
     }
+let focusSyncInFlight = false;
+    let focusSyncQueued = false;
+    let lastFocusError = '';
 
+    async function ensureAttemptDraftInDb() {
+        if (!currentQuiz?.id || !currentNickname) return null;
+        if (existingAttemptId) return existingAttemptId;
+
+        const basePayload = {
+            quiz_id: currentQuiz.id,
+            user_email: currentNickname,
+            score: sessionResults.filter(r => r.is_correct).length,
+            total_time: accumulatedTimeSec,
+            detailed_results: sessionResults,
+            question_hints_state: questionHintsState,
+            focus_events: focusEvents,
+            is_completed: false
+        };
+
+        let { data, error } = await supabaseClient
+            .from('quiz_attempts')
+            .insert([basePayload])
+            .select('id')
+            .single();
+
+        if (error) {
+            lastFocusError = error.message || 'insert_error';
+            console.error('Ошибка создания черновика quiz_attempts:', error);
+            const fallbackPayload = { ...basePayload };
+            delete fallbackPayload.question_hints_state;
+            delete fallbackPayload.focus_events;
+            const retry = await supabaseClient
+                .from('quiz_attempts')
+                .insert([fallbackPayload])
+                .select('id')
+                .single();
+            data = retry.data;
+        }
+
+        if (data?.id) {
+            existingAttemptId = data.id;
+            lastFocusError = '';
+        }
+        return existingAttemptId;
+    }
+
+    async function syncFocusEventsToDb() {
+        if (!currentQuiz?.id || !currentNickname) return;
+        if (focusSyncInFlight) {
+            focusSyncQueued = true;
+            return;
+        }
+        focusSyncInFlight = true;
+
+        try {
+            const attemptId = await ensureAttemptDraftInDb();
+            if (!attemptId) return;
+
+            const elapsed = sessionStartTime ? Math.round((Date.now() - sessionStartTime) / 1000) : 0;
+            const totalTimeSec = accumulatedTimeSec + Math.max(0, elapsed);
+
+            const { error } = await supabaseClient
+                .from('quiz_attempts')
+                .update({
+                    focus_events: focusEvents,
+                    total_time: totalTimeSec
+                })
+                .eq('id', attemptId);
+
+            if (error) {
+                lastFocusError = error.message || 'update_error';
+                console.error('Ошибка синхронизации focus_events:', error);
+            } else {
+                lastFocusError = '';
+            }
+        } finally {
+            focusSyncInFlight = false;
+            if (focusSyncQueued) {
+                focusSyncQueued = false;
+                syncFocusEventsToDb();
+            }
+        }
+    }
+
+    function recordAwayStart(reason) {
+        if (!isQuizPlayActive()) return;
+        if (activeAwayEvent) return;
+
+        const now = Date.now();
+        if (now - lastAwayTimestamp < 400) return;
+        lastAwayTimestamp = now;
+
+        const qMeta = getCurrentFocusQuestionMeta();
+        activeAwayEvent = {
+            reason,
+            started_at: new Date(now).toISOString(),
+            started_ms: now,
+            ...qMeta
+        };
+        saveFocusSnapshotToLocal();
+        ensureAttemptDraftInDb();
+    }
+
+    function recordAwayEnd() {
+        if (!activeAwayEvent) return;
+        const now = Date.now();
+        const durationSec = Math.max(0, Math.round((now - activeAwayEvent.started_ms) / 1000));
+        const reason = activeAwayEvent.reason;
+        const qMeta = {
+            question_index: activeAwayEvent.question_index,
+            question_id: activeAwayEvent.question_id,
+            question_text: activeAwayEvent.question_text
+        };
+        const startedAt = activeAwayEvent.started_at;
+        activeAwayEvent = null;
+
+        if (durationSec >= 1) {
+            focusEvents.push({
+                reason,
+                ...qMeta,
+                started_at: startedAt,
+                returned_at: new Date(now).toISOString(),
+                duration_sec: durationSec
+            });
+            saveFocusSnapshotToLocal();
+            syncFocusEventsToDb();
+        }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) recordAwayStart('tab_hidden');
+        else recordAwayEnd();
+    });
+
+    window.addEventListener('blur', () => {
+        if (!document.hidden) {
+            setTimeout(() => {
+                if (!document.hidden && document.hasFocus && !document.hasFocus()) {
+                    recordAwayStart('window_blur');
+                }
+            }, 150);
+        }
+    });
+
+    window.addEventListener('focus', () => {
+        if (!document.hidden) recordAwayEnd();
+    });
+
+    window.addEventListener('pagehide', () => {
+        recordAwayEnd();
+        saveFocusSnapshotToLocal();
+        if (currentQuiz?.id && currentNickname && typeof sendFocusKeepaliveUpdate === 'function') {
+            const elapsed = sessionStartTime ? Math.round((Date.now() - sessionStartTime) / 1000) : 0;
+            sendFocusKeepaliveUpdate({
+                focus_events: focusEvents,
+                total_time: accumulatedTimeSec + Math.max(0, elapsed)
+            });
+        }
+    });
     async function startQuiz(quizIdx) {
         currentQuizIdx = quizIdx;
         currentQuiz = quizzes[quizIdx];
