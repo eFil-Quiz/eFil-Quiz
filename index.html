@@ -455,9 +455,10 @@
                 <img src="morshanskoe-bottle.jpg" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=MORSHANSKOE_FALLBACK_SVG;}" alt="Моршанское" class="morshanskoe-icon"> Начислить баллы участнику
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input type="text" id="org-grant-target" list="org-known-players" placeholder="Ник участника" class="sm:col-span-2 px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-teal-500">
-                <datalist id="org-known-players"></datalist>
-                <input type="number" id="org-grant-amount" min="1" value="20" placeholder="Баллов" class="px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500">
+                <select id="org-grant-target" class="sm:col-span-2 px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500">
+                    <option value="">Выберите участника...</option>
+                </select>
+                <input type="number" id="org-grant-amount" min="1" max="1000" value="20" placeholder="Баллов" class="px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500">
             </div>
             <div class="flex gap-2">
                 <input type="text" id="org-grant-reason" placeholder="Причина (например: Тест подсказок)" class="flex-1 px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-teal-500">
@@ -545,7 +546,7 @@
     const ADMIN_EMAIL = 'evgeniy.filippov8@gmail.com';
     const MEDIA_BUCKET = 'quiz-media';
 
-    // Вставьте сюда ваш API-ключ OpenAI (например: 'sk-proj-...')
+    // Не храните секретный ключ OpenAI на клиенте в продакшене; при необходимости используйте Edge Function
     const OPENAI_API_KEY = '';
     const OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -564,6 +565,22 @@
         { badge: 'bg-violet-600 text-white', card: 'bg-violet-50 border-violet-400 text-violet-950', label: '2' },
         { badge: 'bg-teal-600 text-white', card: 'bg-teal-50 border-teal-400 text-teal-950', label: '3' }
     ];
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function escapeJsAttr(value) {
+        return String(value ?? '')
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/"/g, '&quot;');
+    }
 
     function morshanskoeTag(large = false) {
         const cls = large ? 'morshanskoe-icon-lg' : 'morshanskoe-icon';
@@ -638,6 +655,12 @@
     let existingAttemptId = null;
     let accumulatedTimeSec = 0;
     let editingQuizId = null;
+    let rpcSupport = {
+        spendHint: null,
+        claimCompletion: null,
+        organizerGrant: null
+    };
+    let organizerPlayersMeta = new Map();
 
     let beerBalance = 0;
     let beerTransactions = [];
@@ -665,9 +688,8 @@
     let tiebreakNextAction = null;
 
     function getUserWalletKey(nicknameOverride = null) {
-        const nick = nicknameOverride || currentNickname;
         if (nicknameOverride) return `nick_${nicknameOverride.trim()}`;
-        return currentUser?.id ? `uid_${currentUser.id}` : `nick_${nick.trim()}`;
+        return currentUser?.id ? `uid_${currentUser.id}` : `nick_${(currentNickname || '').trim()}`;
     }
 
     function getAllWalletKeys() {
@@ -725,14 +747,9 @@
         const keysToCheck = getAllWalletKeys();
         const localSnapshots = keysToCheck.map(k => getLocalWallet(k));
         const mergedMap = new Map();
-
-        localSnapshots.forEach(loc => {
-            loc.transactions.forEach(t => {
-                if (t && t.op_key) mergedMap.set(t.op_key, t);
-            });
-        });
-
         let hasRemoteTxError = false;
+        let remoteSucceeded = false;
+
         for (const k of keysToCheck) {
             const { data: txRows, error } = await supabaseClient
                 .from('beer_transactions')
@@ -744,6 +761,7 @@
                 hasRemoteTxError = true;
                 continue;
             }
+            remoteSucceeded = true;
             if (Array.isArray(txRows)) {
                 txRows.forEach(t => {
                     if (t && t.op_key) {
@@ -770,11 +788,10 @@
 
             beerBalance = calc;
             saveLocalWalletToAllKeys(beerBalance, beerTransactions);
-        } else if (hasRemoteTxError && localSnapshots.some(s => s.transactions.length > 0)) {
+        } else if (hasRemoteTxError && !remoteSucceeded && localSnapshots.some(s => s.transactions.length > 0)) {
             const bestLocal = localSnapshots.find(s => s.transactions.length > 0);
             beerTransactions = bestLocal.transactions;
             beerBalance = bestLocal.balance;
-            saveLocalWalletToAllKeys(beerBalance, beerTransactions);
         } else {
             beerTransactions = [];
             let dbBalance = null;
@@ -789,8 +806,13 @@
                     break;
                 }
             }
-            const fallbackLocalBal = Math.max(0, ...localSnapshots.map(s => s.balance || 0));
-            beerBalance = dbBalance !== null ? dbBalance : fallbackLocalBal;
+            if (dbBalance !== null) {
+                beerBalance = dbBalance;
+            } else if (hasRemoteTxError && !remoteSucceeded) {
+                beerBalance = Math.max(0, ...localSnapshots.map(s => s.balance || 0));
+            } else {
+                beerBalance = 0;
+            }
             saveLocalWalletToAllKeys(beerBalance, beerTransactions);
         }
 
@@ -820,11 +842,11 @@
         }
     }
 
-    async function applyBeerTransaction({ opKey, type, amount, description, targetNickname = null }) {
+    async function applyBeerTransaction({ opKey, type, amount, description, targetNickname = null, targetWalletKey = null }) {
         const cleanAmount = Math.abs(parseInt(amount, 10) || 0);
         if (!opKey || cleanAmount <= 0) return { ok: false, duplicate: false };
 
-        const isForSelf = !targetNickname || targetNickname.trim().toLowerCase() === currentNickname.trim().toLowerCase();
+        const isForSelf = !targetWalletKey && (!targetNickname || targetNickname.trim().toLowerCase() === currentNickname.trim().toLowerCase());
 
         if (isForSelf) {
             if (beerTransactions.some(t => t.op_key === opKey)) {
@@ -855,8 +877,8 @@
             return { ok: true, duplicate: false };
         }
 
-        const normalizedTarget = targetNickname.trim();
-        const targetKey = `nick_${normalizedTarget}`;
+        const normalizedTarget = (targetNickname || '').trim();
+        const targetKey = targetWalletKey || `nick_${normalizedTarget}`;
         const existingLocal = getLocalWallet(targetKey);
         const { data: remoteTx, error: fetchErr } = await supabaseClient
             .from('beer_transactions')
@@ -923,6 +945,41 @@
         return { ok: true, duplicate: false, newBalance: nextTargetBalance };
     }
 
+    async function spendHintViaRpcOrFallback(hintType, qKey, description) {
+        if (rpcSupport.spendHint !== false) {
+            const { data, error } = await supabaseClient.rpc('spend_beer_for_hint', {
+                p_quiz_id: String(currentQuiz.id),
+                p_question_key: String(qKey),
+                p_hint_type: hintType,
+                p_description: description
+            });
+
+            if (!error && data) {
+                rpcSupport.spendHint = true;
+                if (typeof data.balance === 'number') {
+                    beerBalance = Math.max(0, data.balance);
+                    saveLocalWalletToAllKeys(beerBalance, beerTransactions);
+                    renderBeerWalletBar();
+                }
+                await loadBeerWallet();
+                return data;
+            }
+
+            if (error && (error.code === '42883' || /function .* does not exist/i.test(error.message || ''))) {
+                rpcSupport.spendHint = false;
+            } else if (error) {
+                return { ok: false, reason: 'rpc_error', error: error.message };
+            }
+        }
+
+        return await applyBeerTransaction({
+            opKey: `hint_${hintType}_${currentQuiz.id}_${qKey}`,
+            type: 'spend',
+            amount: HINT_COSTS[hintType],
+            description
+        });
+    }
+
     async function grantBeerAsOrganizer() {
         if (currentUser?.email !== ADMIN_EMAIL) {
             alert('Доступно только организатору.');
@@ -934,34 +991,54 @@
         const feedbackEl = document.getElementById('org-grant-feedback');
 
         if (!targetNick) {
-            alert('Укажите никнейм участника!');
+            alert('Выберите участника из списка!');
             return;
         }
-        if (!amount || amount <= 0) {
-            alert('Введите положительное количество баллов!');
+        if (!amount || amount <= 0 || amount > 1000) {
+            alert('Введите количество баллов от 1 до 1000!');
             return;
         }
 
         const desc = customReason || 'Начисление от организатора';
-        const opKey = `org_grant_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const res = await applyBeerTransaction({
-            opKey,
-            type: 'earn',
-            amount,
-            description: desc,
-            targetNickname: targetNick
-        });
+        const meta = organizerPlayersMeta.get(targetNick.toLowerCase());
+        const targetWalletKey = meta?.id ? `uid_${meta.id}` : `nick_${targetNick}`;
+
+        let res = null;
+        if (rpcSupport.organizerGrant !== false) {
+            const { data, error } = await supabaseClient.rpc('organizer_grant_beer', {
+                p_target_wallet_key: targetWalletKey,
+                p_amount: amount,
+                p_description: desc
+            });
+
+            if (!error && data?.ok) {
+                rpcSupport.organizerGrant = true;
+                res = { ok: true, newBalance: data.balance };
+            } else if (error && (error.code === '42883' || /function .* does not exist/i.test(error.message || ''))) {
+                rpcSupport.organizerGrant = false;
+            } else if (error) {
+                alert('Ошибка RPC начисления: ' + error.message);
+                return;
+            }
+        }
+
+        if (!res) {
+            const opKey = `org_grant_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            res = await applyBeerTransaction({
+                opKey,
+                type: 'earn',
+                amount,
+                description: desc,
+                targetNickname: targetNick,
+                targetWalletKey
+            });
+        }
 
         if (res.ok) {
             feedbackEl.classList.remove('hidden');
-            feedbackEl.innerHTML = `✅ Начислено +${amount} ${morshanskoeTag(false)} участнику «${targetNick}» (${desc}).`;
+            feedbackEl.innerHTML = `✅ Начислено +${amount} ${morshanskoeTag(false)} участнику «${escapeHtml(targetNick)}» (${escapeHtml(desc)}).`;
             document.getElementById('org-grant-reason').value = '';
-            const datalistEl = document.getElementById('org-known-players');
-            if (datalistEl && !Array.from(datalistEl.options).some(o => o.value === targetNick)) {
-                const opt = document.createElement('option');
-                opt.value = targetNick;
-                datalistEl.appendChild(opt);
-            }
+            await loadBeerWallet();
         } else if (res.reason === 'db_error') {
             alert('Сохранено локально, но Supabase отклонил запись: ' + res.dbError + '\nПроверьте RLS-политики для таблиц beer_wallets и beer_transactions.');
         } else {
@@ -983,11 +1060,11 @@
                 return `
                     <div class="p-2.5 rounded-xl border ${isEarn ? 'bg-teal-50/70 border-teal-200' : 'bg-rose-50/60 border-rose-200'} flex justify-between items-center gap-2">
                         <div class="space-y-0.5">
-                            <div class="font-semibold text-slate-800">${tx.description}</div>
-                            ${dateStr ? `<div class="text-[10px] text-slate-400">${dateStr}</div>` : ''}
+                            <div class="font-semibold text-slate-800">${escapeHtml(tx.description)}</div>
+                            ${dateStr ? `<div class="text-[10px] text-slate-400">${escapeHtml(dateStr)}</div>` : ''}
                         </div>
                         <span class="font-bold shrink-0 inline-flex items-center gap-1 ${isEarn ? 'text-teal-700' : 'text-rose-700'}">
-                            ${isEarn ? '+' : '-'}${tx.amount} ${morshanskoeTag(false)}
+                            ${isEarn ? '+' : '-'}${Number(tx.amount) || 0} ${morshanskoeTag(false)}
                         </span>
                     </div>
                 `;
@@ -1032,18 +1109,32 @@
 
     function buildMediaHtml(mediaUrl, isTiebreak = false) {
         if (!mediaUrl) return '';
+        const safeUrl = escapeHtml(mediaUrl);
         if (mediaUrl.match(/\.(mp4|webm|ogg)(\?.*)?$/i)) {
-            return `<video src="${mediaUrl}" controls class="quiz-media-video"></video>`;
+            return `<video src="${safeUrl}" controls class="quiz-media-video"></video>`;
         }
         if (mediaUrl.match(/\.(mp3|wav|ogg)(\?.*)?$/i)) {
-            return `<audio src="${mediaUrl}" controls class="w-full"></audio>`;
+            return `<audio src="${safeUrl}" controls class="w-full"></audio>`;
         }
-        const safeUrl = mediaUrl.replace(/'/g, "\\'");
+        const jsUrl = escapeJsAttr(mediaUrl);
         const hintColor = isTiebreak ? 'text-amber-700' : 'text-slate-500';
         return `
-            <img src="${mediaUrl}" onclick="openLightbox('${safeUrl}')" title="Нажмите, чтобы увеличить" class="quiz-media-img" alt="Медиа вопроса" />
+            <img src="${safeUrl}" onclick="openLightbox('${jsUrl}')" title="Нажмите, чтобы увеличить" class="quiz-media-img" alt="Медиа вопроса" />
             <span class="text-[10px] ${hintColor} mt-1">🔍 Нажмите на картинку, чтобы увеличить</span>
         `;
+    }
+
+    async function syncProfileNickname(nickname) {
+        if (!currentUser?.id) return;
+        const { error } = await supabaseClient
+            .from('profiles')
+            .upsert({
+                id: currentUser.id,
+                email: currentUser.email,
+                nickname: nickname.trim(),
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'id' });
+        if (error) console.warn('Ошибка синхронизации profiles:', error.message);
     }
 
     async function initAuth() {
@@ -1051,7 +1142,12 @@
         if (session) {
             currentUser = session.user;
             currentNickname = (currentUser.user_metadata?.nickname || '').trim();
-            if (!currentNickname) { showScreen('nickname-screen'); return; }
+            if (!currentNickname) {
+                await syncProfileNickname('');
+                showScreen('nickname-screen');
+                return;
+            }
+            await syncProfileNickname(currentNickname);
             updateUserDisplay();
             await loadBeerWallet();
             checkAdmin();
@@ -1063,7 +1159,7 @@
     }
 
     function updateUserDisplay() {
-        document.getElementById('user-info-display').innerHTML = `👤 ${currentNickname} <button onclick="promptChangeNickname()" class="ml-2 text-blue-600 hover:underline">✏️ Сменить</button>`;
+        document.getElementById('user-info-display').innerHTML = `👤 ${escapeHtml(currentNickname)} <button onclick="promptChangeNickname()" class="ml-2 text-blue-600 hover:underline">✏️ Сменить</button>`;
         document.getElementById('logout-btn').classList.remove('hidden');
     }
 
@@ -1074,6 +1170,7 @@
         const { error } = await supabaseClient.auth.updateUser({ data: { nickname: trimmed } });
         if (error) { alert('Ошибка: ' + error.message); return; }
         currentNickname = trimmed;
+        await syncProfileNickname(trimmed);
         updateUserDisplay();
         await loadBeerWallet();
         loadQuizzes();
@@ -1089,32 +1186,32 @@
     }
 
     async function handleLogin() {
-    const email = document.getElementById('auth-email').value.trim();
-    const password = document.getElementById('auth-password').value.trim();
-    if (!email || !password) { alert('Введите почту и пароль!'); return; }
+        const email = document.getElementById('auth-email').value.trim();
+        const password = document.getElementById('auth-password').value.trim();
+        if (!email || !password) { alert('Введите почту и пароль!'); return; }
 
-    const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+        const redirectUrl = `${window.location.origin}${window.location.pathname}`;
 
-    let { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-    if (error) {
-        let { data, error: regError } = await supabaseClient.auth.signUp({
-            email,
-            password,
-            options: { emailRedirectTo: redirectUrl }
-        });
-        if (regError) {
-            alert('Ошибка входа/регистрации: ' + regError.message);
-            return;
+        let { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+            let { data, error: regError } = await supabaseClient.auth.signUp({
+                email,
+                password,
+                options: { emailRedirectTo: redirectUrl }
+            });
+            if (regError) {
+                alert('Ошибка входа/регистрации: ' + regError.message);
+                return;
+            }
+            if (data?.session) {
+                alert('Регистрация успешна! Вы вошли в систему.');
+            } else {
+                alert('Регистрация успешна! Проверьте почту и перейдите по ссылке подтверждения.');
+                return;
+            }
         }
-        if (data?.session) {
-            alert('Регистрация успешна! Вы вошли в систему.');
-        } else {
-            alert('Регистрация успешна! Проверьте почту и перейдите по ссылке подтверждения.');
-            return;
-        }
+        initAuth();
     }
-    initAuth();
-}
 
     async function saveNickname() {
         const nick = document.getElementById('nickname-input').value.trim();
@@ -1122,6 +1219,7 @@
         const { error } = await supabaseClient.auth.updateUser({ data: { nickname: nick } });
         if (error) { alert('Ошибка: ' + error.message); return; }
         currentNickname = nick;
+        await syncProfileNickname(nick);
         updateUserDisplay();
         await loadBeerWallet();
         checkAdmin();
@@ -1158,6 +1256,10 @@
             clearInterval(tiebreakPollInterval);
             tiebreakPollInterval = null;
         }
+    }
+
+    function openCreatorByIndex(idx) {
+        openCreator(quizzes[idx] || null);
     }
 
     function openCreator(quizToEdit = null) {
@@ -1255,12 +1357,7 @@
             const att = attemptsByQuizId[q.id];
             const isComp = att ? (att.is_completed !== false && (att.detailed_results?.length || 0) >= q.questions.length) : false;
             if (isComp && q.winner_name && q.winner_name.trim().toLowerCase() === currentNickname.trim().toLowerCase()) {
-                await applyBeerTransaction({
-                    opKey: `quiz_win_${q.id}`,
-                    type: 'earn',
-                    amount: 3,
-                    description: `Победа в викторине «${q.title}»`
-                });
+                await claimCompletionBeerViaRpcOrFallback(q, att.detailed_results || []);
             }
         }
 
@@ -1302,11 +1399,11 @@
             let adminButtons = '';
             if (isAdmin) {
                 adminButtons = `
-                    <button onclick='openCreator(${JSON.stringify(q).replace(/'/g, "&apos;")})' class="bg-amber-50 hover:bg-amber-100 text-amber-600 text-xs px-2 py-1.5 rounded-xl border border-amber-200 transition-all" title="Редактировать">✏️</button>
-                    <button class="delete-quiz-btn bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2.5 py-1.5 rounded-xl border border-rose-200 transition-all" data-id="${q.id}" data-title="${q.title.replace(/"/g, '&quot;')}" title="Удалить">🗑️</button>`;
+                    <button onclick="openCreatorByIndex(${idx})" class="bg-amber-50 hover:bg-amber-100 text-amber-600 text-xs px-2 py-1.5 rounded-xl border border-amber-200 transition-all" title="Редактировать">✏️</button>
+                    <button class="delete-quiz-btn bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs px-2.5 py-1.5 rounded-xl border border-rose-200 transition-all" data-id="${escapeHtml(q.id)}" data-title="${escapeHtml(q.title)}" title="Удалить">🗑️</button>`;
             }
 
-            let winnerBadge = q.winner_name ? `<span class="text-[11px] text-emerald-600 font-medium block mt-0.5">🏆 Победитель: ${q.winner_name}</span>` : '';
+            let winnerBadge = q.winner_name ? `<span class="text-[11px] text-emerald-600 font-medium block mt-0.5">🏆 Победитель: ${escapeHtml(q.winner_name)}</span>` : '';
 
             let closingBadge = '';
             if (q.closing_at) {
@@ -1319,7 +1416,7 @@
             container.innerHTML += `
                 <div class="glass-btn p-3.5 rounded-2xl flex justify-between items-center transition-all hover:border-blue-300 gap-2">
                     <div class="space-y-0.5">
-                        <h3 class="font-bold text-slate-900 text-sm">${q.title}</h3>
+                        <h3 class="font-bold text-slate-900 text-sm">${escapeHtml(q.title)}</h3>
                         <span class="text-xs text-slate-500">💬 Вопросов: ${totalQ}</span>
                         ${closingBadge} ${winnerBadge}
                     </div>
@@ -1437,7 +1534,7 @@
             "Животные", "Охота/Рыбалка", "Правда или ложь", "Сопоставление"
         ].sort((a, b) => a.localeCompare(b, 'ru'));
 
-        let optionsHtml = categoriesList.map(cat => `<option value="${cat}" ${cat === qCat ? 'selected' : ''}>${cat}</option>`).join('');
+        let optionsHtml = categoriesList.map(cat => `<option value="${escapeHtml(cat)}" ${cat === qCat ? 'selected' : ''}>${escapeHtml(cat)}</option>`).join('');
 
         const block = document.createElement('div');
         block.className = 'question-block glass-btn p-3 rounded-2xl space-y-2.5 animate-fade-in border border-slate-200';
@@ -1448,11 +1545,11 @@
                     🗑️ Удалить
                 </button>
             </div>
-            <input type="text" class="q-text w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800" placeholder="Текст вопроса (например: Сопоставьте даты с их событиями)" value="${qText}">
+            <input type="text" class="q-text w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800" placeholder="Текст вопроса (например: Сопоставьте даты с их событиями)" value="${escapeHtml(qText)}">
             <div class="grid grid-cols-2 gap-2">
                 <select class="q-cat w-full px-2 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800">${optionsHtml}</select>
                 <div class="flex gap-1">
-                    <input type="text" class="q-media w-full px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="URL или файл" value="${qMedia}">
+                    <input type="text" class="q-media w-full px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="URL или файл" value="${escapeHtml(qMedia)}">
                     <label class="px-2 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-semibold cursor-pointer shrink-0 transition-all" title="Загрузить с компьютера">
                         📁
                         <input type="file" accept="image/*,video/*,audio/*" class="q-file-input hidden">
@@ -1464,10 +1561,10 @@
             <!-- Стандартные 4 варианта -->
             <div class="q-standard-options space-y-2">
                 <div class="grid grid-cols-2 gap-2">
-                    <input type="text" class="opt-0 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 1" value="${opts[0] || ''}">
-                    <input type="text" class="opt-1 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 2" value="${opts[1] || ''}">
-                    <input type="text" class="opt-2 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 3" value="${opts[2] || ''}">
-                    <input type="text" class="opt-3 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 4" value="${opts[3] || ''}">
+                    <input type="text" class="opt-0 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 1" value="${escapeHtml(opts[0] || '')}">
+                    <input type="text" class="opt-1 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 2" value="${escapeHtml(opts[1] || '')}">
+                    <input type="text" class="opt-2 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 3" value="${escapeHtml(opts[2] || '')}">
+                    <input type="text" class="opt-3 px-2.5 py-1.5 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800" placeholder="Вариант 4" value="${escapeHtml(opts[3] || '')}">
                 </div>
                 <div class="flex items-center gap-2">
                     <label class="text-[11px] text-slate-500">Правильный (1-4):</label>
@@ -1878,12 +1975,11 @@
 
         if (wrongIndices.length < 2) return;
 
-        const tx = await applyBeerTransaction({
-            opKey: `hint_5050_${currentQuiz.id}_${qKey}`,
-            type: 'spend',
-            amount: HINT_COSTS.fifty,
-            description: `Двойная фильтрация (${currentQuiz.title}, вопр. №${currentQIndex + 1})`
-        });
+        const tx = await spendHintViaRpcOrFallback(
+            'fifty',
+            qKey,
+            `Двойная фильтрация (${currentQuiz.title}, вопр. №${currentQIndex + 1})`
+        );
 
         if (!tx.ok) {
             alert('Недостаточно «Моршанское» для «Двойной фильтрации» (нужно 10).');
@@ -1921,12 +2017,11 @@
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.retryUsed || currentQuestionRetryArmed) return;
 
-        const tx = await applyBeerTransaction({
-            opKey: `hint_retry_${currentQuiz.id}_${qKey}`,
-            type: 'spend',
-            amount: HINT_COSTS.retry,
-            description: `Пробник (${currentQuiz.title}, вопр. №${currentQIndex + 1})`
-        });
+        const tx = await spendHintViaRpcOrFallback(
+            'retry',
+            qKey,
+            `Пробник (${currentQuiz.title}, вопр. №${currentQIndex + 1})`
+        );
 
         if (!tx.ok) {
             alert('Недостаточно «Моршанское» для «Пробника» (нужно 15).');
@@ -1948,12 +2043,11 @@
         const hState = ensureQuestionHintRecord(qKey);
         if (hState.hostUsed) return;
 
-        const tx = await applyBeerTransaction({
-            opKey: `hint_host_${currentQuiz.id}_${qKey}`,
-            type: 'spend',
-            amount: HINT_COSTS.host,
-            description: `Хмельной намек (${currentQuiz.title}, вопр. №${currentQIndex + 1})`
-        });
+        const tx = await spendHintViaRpcOrFallback(
+            'host',
+            qKey,
+            `Хмельной намек (${currentQuiz.title}, вопр. №${currentQIndex + 1})`
+        );
 
         if (!tx.ok) {
             alert('Недостаточно «Моршанское» для «Хмельного намека» (нужно 20).');
@@ -1983,7 +2077,7 @@
         saveAnswerHintToHistory(correctAnswerText, hintText);
         hState.hostHintText = hintText;
         saveLocalHintsState(currentQuiz.id, questionHintsState);
-        showHintMessage(`💡 <b>Хмельной намек:</b> ${hintText}`);
+        showHintMessage(`💡 <b>Хмельной намек:</b> ${escapeHtml(hintText)}`);
         updateHintButtonsState();
     }
 
@@ -2065,7 +2159,7 @@
             return `
                 <button type="button" onclick="selectMatchingLeft(${i})" ${currentQuestionAnswered ? 'disabled' : ''} class="w-full text-left p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${cardClass} ${ringClass}">
                     ${badgeHtml}
-                    <span class="leading-snug">${txt}</span>
+                    <span class="leading-snug">${escapeHtml(txt)}</span>
                 </button>
             `;
         }).join('');
@@ -2091,7 +2185,7 @@
             return `
                 <button type="button" onclick="selectMatchingRight(${rIdx})" ${currentQuestionAnswered ? 'disabled' : ''} class="w-full text-left p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${cardClass}">
                     ${badgeHtml}
-                    <span class="leading-snug">${txt}</span>
+                    <span class="leading-snug">${escapeHtml(txt)}</span>
                 </button>
             `;
         }).join('');
@@ -2104,7 +2198,7 @@
 
         optionsContainer.innerHTML = `
             <div class="text-[11px] text-indigo-700 bg-indigo-50/80 border border-indigo-200 rounded-xl px-3 py-1.5 text-center font-medium">
-                ${activeHint}
+                ${escapeHtml(activeHint)}
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div class="space-y-1.5">
@@ -2164,7 +2258,7 @@
 
         const hintBox = document.getElementById('hint-message-box');
         if (!areHintsBlockedForQuestion(q) && hState.hostHintText) {
-            hintBox.innerHTML = `💡 <b>Хмельной намек:</b> ${hState.hostHintText}`;
+            hintBox.innerHTML = `💡 <b>Хмельной намек:</b> ${escapeHtml(hState.hostHintText)}`;
             hintBox.classList.remove('hidden');
         } else {
             hintBox.classList.add('hidden');
@@ -2186,7 +2280,7 @@
                 const cls = isEliminated
                     ? 'w-full text-center px-4 py-3 glass-btn text-slate-400 rounded-2xl text-xs opacity-30 line-through cursor-not-allowed'
                     : 'w-full text-center px-4 py-3 glass-btn rounded-2xl transition-all text-xs sm:text-sm font-medium text-slate-800 hover:border-blue-400';
-                optionsContainer.innerHTML += `<button onclick="selectAnswer(${oIdx})" ${isEliminated ? 'disabled' : ''} class="${cls}">${opt}</button>`;
+                optionsContainer.innerHTML += `<button onclick="selectAnswer(${oIdx})" ${isEliminated ? 'disabled' : ''} class="${cls}">${escapeHtml(opt)}</button>`;
             });
         }
 
@@ -2355,6 +2449,27 @@
         await persistAttempt(sessionResults.length >= currentQuiz.questions.length, true);
     }
 
+    async function claimCompletionBeerViaRpcOrFallback(quizObj, resultsList) {
+        if (rpcSupport.claimCompletion !== false) {
+            const { data, error } = await supabaseClient.rpc('claim_quiz_completion_beer', {
+                p_quiz_id: quizObj.id,
+                p_nickname: currentNickname
+            });
+
+            if (!error && data?.ok) {
+                rpcSupport.claimCompletion = true;
+                await loadBeerWallet();
+                return Number(data.earned) || 0;
+            }
+
+            if (error && (error.code === '42883' || /function .* does not exist/i.test(error.message || ''))) {
+                rpcSupport.claimCompletion = false;
+            }
+        }
+
+        return await awardCompletedQuizBeers(quizObj, resultsList);
+    }
+
     async function awardCompletedQuizBeers(quizObj, resultsList) {
         const uniqueAnswersByQ = new Map();
         (resultsList || []).forEach(r => {
@@ -2440,7 +2555,7 @@
 
         let earnedTotal = 0;
         if (isCompleted) {
-            earnedTotal = await awardCompletedQuizBeers(currentQuiz, sessionResults);
+            earnedTotal = await claimCompletionBeerViaRpcOrFallback(currentQuiz, sessionResults);
         }
 
         if (returnToHome) { showScreen('home-screen'); return; }
@@ -2458,15 +2573,7 @@
             document.getElementById('winner-name-display').innerText = currentQuiz.winner_name;
             winnerContainer.classList.remove('hidden');
             if (currentQuiz.winner_name.trim().toLowerCase() === currentNickname.trim().toLowerCase()) {
-                const winRes = await applyBeerTransaction({
-                    opKey: `quiz_win_${currentQuiz.id}`,
-                    type: 'earn',
-                    amount: 3,
-                    description: `Победа в викторине «${currentQuiz.title}»`
-                });
-                if (winRes.ok && !winRes.duplicate) {
-                    displayEarned += 3;
-                }
+                displayEarned = Math.max(displayEarned, await claimCompletionBeerViaRpcOrFallback(currentQuiz, resultsList));
             }
         } else {
             winnerContainer.classList.add('hidden');
@@ -2477,7 +2584,7 @@
         const tbody = document.getElementById('res-tbody');
         tbody.innerHTML = '';
         resultsList.forEach((res, idx) => {
-            tbody.innerHTML += `<tr><td class="py-0.5 pr-1.5 font-medium text-slate-500">${idx + 1}</td><td class="py-0.5 px-1 truncate max-w-[175px] sm:max-w-[260px] text-slate-800">${res.question_text}</td><td class="py-0.5 pl-1.5 text-right whitespace-nowrap">${res.is_correct ? '<span class="text-emerald-600 font-semibold">Верно ✅</span>' : '<span class="text-rose-600 font-semibold">Ошибка ❌</span>'}</td></tr>`;
+            tbody.innerHTML += `<tr><td class="py-0.5 pr-1.5 font-medium text-slate-500">${idx + 1}</td><td class="py-0.5 px-1 truncate max-w-[175px] sm:max-w-[260px] text-slate-800">${escapeHtml(res.question_text)}</td><td class="py-0.5 pl-1.5 text-right whitespace-nowrap">${res.is_correct ? '<span class="text-emerald-600 font-semibold">Верно ✅</span>' : '<span class="text-rose-600 font-semibold">Ошибка ❌</span>'}</td></tr>`;
         });
 
         await loadQuizLeaderboard(currentQuiz.id);
@@ -2518,7 +2625,7 @@
         validData.forEach(att => {
             const isMe = (att.user_email === currentNickname) ? ' text-indigo-700 font-bold' : ' text-slate-700';
             let timeTd = isAdmin ? `<td class="py-0.5 text-center text-slate-500">${formatDuration(att.total_time)}</td>` : '';
-            tbody.innerHTML += `<tr><td class="py-0.5${isMe}">👤 ${att.user_email}</td><td class="py-0.5 text-center font-bold text-emerald-600">${att.score}</td>${timeTd}</tr>`;
+            tbody.innerHTML += `<tr><td class="py-0.5${isMe}">👤 ${escapeHtml(att.user_email)}</td><td class="py-0.5 text-center font-bold text-emerald-600">${Number(att.score) || 0}</td>${timeTd}</tr>`;
         });
     }
 
@@ -2565,12 +2672,7 @@
     async function awardTiebreakWinnerIfMatch(winnerNick) {
         if (!winnerNick) return;
         if (winnerNick.trim().toLowerCase() === currentNickname.trim().toLowerCase()) {
-            await applyBeerTransaction({
-                opKey: `quiz_win_${currentQuiz.id}`,
-                type: 'earn',
-                amount: 3,
-                description: `Победа в викторине «${currentQuiz.title}» (тай-брейк)`
-            });
+            await claimCompletionBeerViaRpcOrFallback(currentQuiz, sessionResults);
         }
     }
 
@@ -2627,7 +2729,7 @@
             if (correctOnes.length === 1 && activeCandidates.length > 1) {
                 const winner = correctOnes[0];
                 if (!currentQuiz.winner_name) {
-                    await supabaseClient.from('quizzes').update({ winner_name: winner }).eq('id', currentQuiz.id);
+                    await supabaseClient.from('quizzes').update({ winner_name: winner }).eq('id', currentQuiz.id).is('winner_name', null);
                     currentQuiz.winner_name = winner;
                 }
                 await awardTiebreakWinnerIfMatch(winner);
@@ -2678,7 +2780,7 @@
         tiebreakUsedQuestionIds.add(qKey);
 
         document.getElementById('tb-round-badge').innerText = `Участников: ${tiebreakCandidates.length}`;
-        document.getElementById('tb-info-box').innerHTML = `Участники раунда: <b>${tiebreakCandidates.join(', ')}</b>`;
+        document.getElementById('tb-info-box').innerHTML = `Участники раунда: <b>${escapeHtml(tiebreakCandidates.join(', '))}</b>`;
         document.getElementById('tb-title').innerText = q.question_text;
 
         const mediaContainer = document.getElementById('tb-media-container');
@@ -2688,7 +2790,7 @@
         optionsContainer.innerHTML = '';
 
         q.options.forEach((opt, oIdx) => {
-            optionsContainer.innerHTML += `<button onclick="answerTiebreak(${oIdx}, ${q.correct_index})" class="tb-opt-btn w-full text-center px-4 py-3 glass-btn rounded-2xl transition-all text-xs sm:text-sm font-medium text-slate-800 hover:border-amber-400">${opt}</button>`;
+            optionsContainer.innerHTML += `<button onclick="answerTiebreak(${oIdx}, ${q.correct_index})" class="tb-opt-btn w-full text-center px-4 py-3 glass-btn rounded-2xl transition-all text-xs sm:text-sm font-medium text-slate-800 hover:border-amber-400">${escapeHtml(opt)}</button>`;
         });
 
         const feedbackBox = document.getElementById('tb-answer-feedback');
@@ -2812,8 +2914,8 @@
         if (waitingCandidates.length > 0) {
             statusBox.innerHTML = `
                 <div class="font-semibold text-amber-800">⏳ Ожидаем ответы остальных участников (${answeredCandidates.length}/${tiebreakCandidates.length}):</div>
-                <div class="text-[11px] text-slate-600">Ответили: <b>${answeredCandidates.length ? answeredCandidates.join(', ') : 'никто'}</b></div>
-                <div class="text-[11px] text-amber-700">Ждём: <b>${waitingCandidates.join(', ')}</b></div>
+                <div class="text-[11px] text-slate-600">Ответили: <b>${answeredCandidates.length ? escapeHtml(answeredCandidates.join(', ')) : 'никто'}</b></div>
+                <div class="text-[11px] text-amber-700">Ждём: <b>${escapeHtml(waitingCandidates.join(', '))}</b></div>
             `;
             waitBtn.classList.remove('hidden');
 
@@ -2834,19 +2936,19 @@
         const rowsHtml = tiebreakCandidates.map(nick => {
             const ok = answeredMap[nick] === true;
             return `<div class="flex justify-between items-center text-[11px]">
-                <span class="font-medium text-slate-800">👤 ${nick}</span>
+                <span class="font-medium text-slate-800">👤 ${escapeHtml(nick)}</span>
                 <span class="${ok ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}">${ok ? 'Верно ✅' : 'Неверно ❌'}</span>
             </div>`;
         }).join('');
 
         if (correctCandidates.length === 1 && incorrectCandidates.length > 0) {
             const winner = correctCandidates[0];
-            await supabaseClient.from('quizzes').update({ winner_name: winner }).eq('id', currentQuiz.id);
+            await supabaseClient.from('quizzes').update({ winner_name: winner }).eq('id', currentQuiz.id).is('winner_name', null);
             currentQuiz.winner_name = winner;
             await awardTiebreakWinnerIfMatch(winner);
 
             statusBox.innerHTML = `
-                <div class="font-bold text-emerald-700">🏆 Все ответили! Победителем становится: ${winner}</div>
+                <div class="font-bold text-emerald-700">🏆 Все ответили! Победителем становится: ${escapeHtml(winner)}</div>
                 <div class="pt-1 border-t border-slate-200 space-y-0.5">${rowsHtml}</div>
             `;
             nextBtn.innerText = 'Завершить тай-брейк 🏆';
@@ -2858,7 +2960,7 @@
         if (correctCandidates.length > 1) {
             tiebreakCandidates = correctCandidates;
             statusBox.innerHTML = `
-                <div class="font-semibold text-amber-800">⚡ Верно ответили несколько участников (${correctCandidates.join(', ')}). Остальные выбывают!</div>
+                <div class="font-semibold text-amber-800">⚡ Верно ответили несколько участников (${escapeHtml(correctCandidates.join(', '))}). Остальные выбывают!</div>
                 <div class="pt-1 border-t border-slate-200 space-y-0.5">${rowsHtml}</div>
             `;
             nextBtn.innerText = 'Следующий вопрос тай-брейка ➡️';
@@ -2920,12 +3022,12 @@
             if (matchData) {
                 optsHtml = matchData.left.map((l, i) => {
                     const rIdx = matchData.pairs[i];
-                    return `<div class="p-2 rounded-xl border text-emerald-700 font-bold bg-emerald-50 border-emerald-200 text-xs mb-1">${i + 1}. ${l} ↔ ${rIdx + 1}. ${matchData.right[rIdx]}</div>`;
+                    return `<div class="p-2 rounded-xl border text-emerald-700 font-bold bg-emerald-50 border-emerald-200 text-xs mb-1">${i + 1}. ${escapeHtml(l)} ↔ ${rIdx + 1}. ${escapeHtml(matchData.right[rIdx])}</div>`;
                 }).join('');
             } else {
-                optsHtml = question.options.map((opt, oIdx) => `<div class="p-2 rounded-xl border ${oIdx === question.correct_index ? 'text-emerald-700 font-bold bg-emerald-50 border-emerald-200' : 'text-slate-600 border-slate-200 opacity-70'} text-xs mb-1">${oIdx + 1}. ${opt}</div>`).join('');
+                optsHtml = question.options.map((opt, oIdx) => `<div class="p-2 rounded-xl border ${oIdx === question.correct_index ? 'text-emerald-700 font-bold bg-emerald-50 border-emerald-200' : 'text-slate-600 border-slate-200 opacity-70'} text-xs mb-1">${oIdx + 1}. ${escapeHtml(opt)}</div>`).join('');
             }
-            container.innerHTML += `<div class="glass-btn p-3 rounded-2xl space-y-1.5 border border-slate-200"><span class="text-[10px] font-bold text-blue-600">Вопрос ${idx + 1} (${question.category || 'Общие'})</span><h4 class="text-xs sm:text-sm font-bold text-slate-900">${question.question_text}</h4><div>${optsHtml}</div></div>`;
+            container.innerHTML += `<div class="glass-btn p-3 rounded-2xl space-y-1.5 border border-slate-200"><span class="text-[10px] font-bold text-blue-600">Вопрос ${idx + 1} (${escapeHtml(question.category || 'Общие')})</span><h4 class="text-xs sm:text-sm font-bold text-slate-900">${escapeHtml(question.question_text)}</h4><div>${optsHtml}</div></div>`;
         });
         showScreen('review-screen');
     }
@@ -2937,21 +3039,51 @@
         }
         const { data: attempts } = await supabaseClient.from('quiz_attempts').select('*');
         const { data: wallets } = await supabaseClient.from('beer_wallets').select('user_key');
+        const { data: profiles, error: profErr } = await supabaseClient
+            .from('profiles')
+            .select('id, email, nickname')
+            .order('nickname', { ascending: true });
 
-        const knownPlayers = new Set([currentNickname].filter(Boolean));
-        (attempts || []).forEach(a => { if (a.user_email) knownPlayers.add(a.user_email.trim()); });
+        if (profErr) {
+            console.warn('Ошибка чтения profiles:', profErr.message);
+        }
+
+        organizerPlayersMeta = new Map();
+        (profiles || []).forEach(p => {
+            const label = (p.nickname || '').trim() || (p.email ? p.email.split('@')[0] : '');
+            if (label) {
+                organizerPlayersMeta.set(label.toLowerCase(), { id: p.id, email: p.email, label });
+            }
+        });
+        (attempts || []).forEach(a => {
+            const nick = (a.user_email || '').trim();
+            if (nick && !organizerPlayersMeta.has(nick.toLowerCase())) {
+                organizerPlayersMeta.set(nick.toLowerCase(), { id: null, email: null, label: nick });
+            }
+        });
         (wallets || []).forEach(w => {
             if (w && typeof w.user_key === 'string' && w.user_key.startsWith('nick_')) {
                 const nick = w.user_key.slice(5).trim();
-                if (nick) knownPlayers.add(nick);
+                if (nick && !organizerPlayersMeta.has(nick.toLowerCase())) {
+                    organizerPlayersMeta.set(nick.toLowerCase(), { id: null, email: null, label: nick });
+                }
             }
         });
 
-        const datalistEl = document.getElementById('org-known-players');
-        datalistEl.innerHTML = Array.from(knownPlayers).map(nick => `<option value="${nick.replace(/"/g, '&quot;')}"></option>`).join('');
-        const targetInput = document.getElementById('org-grant-target');
-        if (!targetInput.value && currentNickname) {
-            targetInput.value = currentNickname;
+        const sortedPlayers = Array.from(organizerPlayersMeta.values())
+            .map(item => item.label)
+            .sort((a, b) => a.localeCompare(b, 'ru'));
+
+        const selectEl = document.getElementById('org-grant-target');
+        const prevSelected = selectEl.value;
+        selectEl.innerHTML =
+            '<option value="">Выберите участника...</option>' +
+            sortedPlayers.map(nick => `<option value="${escapeHtml(nick)}">${escapeHtml(nick)}</option>`).join('');
+
+        if (prevSelected && sortedPlayers.includes(prevSelected)) {
+            selectEl.value = prevSelected;
+        } else if (currentNickname && sortedPlayers.includes(currentNickname)) {
+            selectEl.value = currentNickname;
         }
         document.getElementById('org-grant-feedback').classList.add('hidden');
 
@@ -2974,13 +3106,16 @@
                 if (closingAt && new Date(att.created_at || att.updated_at || Date.now()) > closingAt) {
                     outOfTimeMark = '<span class="text-[9px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-md ml-1 border border-rose-200">🔴 Вне зачета</span>';
                 }
-                return `<div class="org-player-row glass-btn p-2 rounded-xl flex justify-between items-center cursor-pointer" data-email="${att.user_email}"><div class="space-y-0.5 pointer-events-none"><span class="font-bold text-indigo-700 text-xs">👤 ${att.user_email}</span><div class="text-[10px] text-slate-500">⏱️ ${formatDuration(att.total_time)}</div></div><div class="flex items-center gap-1.5 pointer-events-none"><span class="text-xs">Баллы: <b class="text-emerald-600">${att.score}</b></span>${statusMark} ${outOfTimeMark}</div></div>`;
+                return `<div class="org-player-row glass-btn p-2 rounded-xl flex justify-between items-center cursor-pointer" data-email="${escapeHtml(att.user_email)}"><div class="space-y-0.5 pointer-events-none"><span class="font-bold text-indigo-700 text-xs">👤 ${escapeHtml(att.user_email)}</span><div class="text-[10px] text-slate-500">⏱️ ${formatDuration(att.total_time)}</div></div><div class="flex items-center gap-1.5 pointer-events-none"><span class="text-xs">Баллы: <b class="text-emerald-600">${Number(att.score) || 0}</b></span>${statusMark} ${outOfTimeMark}</div></div>`;
             }).join('');
-            container.innerHTML += `<div class="organizer-panel-box space-y-2"><div class="flex justify-between items-center border-b border-indigo-200/80 pb-1"><h3 class="font-bold text-slate-900 text-xs">🎯 ${quiz.title}</h3><span class="text-[10px] text-slate-500">Попыток: ${quizAttempts.length}</span></div><div class="space-y-1">${attemptsHtml}</div></div>`;
+            container.innerHTML += `<div class="organizer-panel-box space-y-2"><div class="flex justify-between items-center border-b border-indigo-200/80 pb-1"><h3 class="font-bold text-slate-900 text-xs">🎯 ${escapeHtml(quiz.title)}</h3><span class="text-[10px] text-slate-500">Попыток: ${quizAttempts.length}</span></div><div class="space-y-1">${attemptsHtml}</div></div>`;
         });
         document.querySelectorAll('.org-player-row').forEach(row => row.addEventListener('click', () => {
             const nick = row.getAttribute('data-email');
-            document.getElementById('org-grant-target').value = nick;
+            const grantSelect = document.getElementById('org-grant-target');
+            if (Array.from(grantSelect.options).some(o => o.value === nick)) {
+                grantSelect.value = nick;
+            }
             openPlayerDetails(nick, window._allOrganizerAttempts);
         }));
         showScreen('organizer-screen');
@@ -3011,7 +3146,7 @@
             for (const [cat, data] of Object.entries(globalStats)) {
                 const percent = Math.round((data.correct / data.total) * 100);
                 let colorClass = percent <= 33 ? 'text-rose-600' : (percent <= 66 ? 'text-amber-600' : 'text-emerald-600');
-                html += `<div class="p-2 rounded-xl glass-btn flex justify-between items-center text-xs border border-slate-200"><span class="text-slate-700">${cat}</span><span class="${colorClass} font-semibold">${data.correct}/${data.total} (${percent}%)</span></div>`;
+                html += `<div class="p-2 rounded-xl glass-btn flex justify-between items-center text-xs border border-slate-200"><span class="text-slate-700">${escapeHtml(cat)}</span><span class="${colorClass} font-semibold">${data.correct}/${data.total} (${percent}%)</span></div>`;
             }
             html += `</div>`;
         } else {
@@ -3036,7 +3171,7 @@
         const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
         Array.from(monthsSet).sort().reverse().forEach(m => {
             const [y, mm] = m.split('-');
-            selectEl.innerHTML += `<option value="${m}">${monthNames[parseInt(mm, 10) - 1]} ${y}</option>`;
+            selectEl.innerHTML += `<option value="${escapeHtml(m)}">${monthNames[parseInt(mm, 10) - 1]} ${escapeHtml(y)}</option>`;
         });
         renderMonthlyLeaderboard();
         showScreen('monthly-screen');
@@ -3057,7 +3192,7 @@
             if (idx === 0) medal = '🥇 1';
             else if (idx === 1) medal = '🥈 2';
             else if (idx === 2) medal = '🥉 3';
-            return `<tr class="border-b border-slate-100"><td class="p-1.5 font-bold text-slate-500">${medal}</td><td class="p-1.5 text-slate-800">👤 ${item.name}</td><td class="p-1.5 text-center font-bold text-amber-600 text-xs">${item.wins} 🏆</td></tr>`;
+            return `<tr class="border-b border-slate-100"><td class="p-1.5 font-bold text-slate-500">${medal}</td><td class="p-1.5 text-slate-800">👤 ${escapeHtml(item.name)}</td><td class="p-1.5 text-center font-bold text-amber-600 text-xs">${Number(item.wins) || 0} 🏆</td></tr>`;
         }).join('');
     }
 
