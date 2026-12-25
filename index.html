@@ -1089,21 +1089,32 @@
     }
 
     async function handleLogin() {
-        const email = document.getElementById('auth-email').value.trim();
-        const password = document.getElementById('auth-password').value.trim();
-        if (!email || !password) { alert('Введите почту и пароль!'); return; }
+    const email = document.getElementById('auth-email').value.trim();
+    const password = document.getElementById('auth-password').value.trim();
+    if (!email || !password) { alert('Введите почту и пароль!'); return; }
 
-        let { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-        if (error) {
-            let { error: regError } = await supabaseClient.auth.signUp({ email, password });
-            if (regError) {
-                alert('Ошибка входа/регистрации: ' + regError.message);
-                return;
-            }
-            alert('Регистрация успешна! Вы вошли в систему.');
+    const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+
+    let { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+        let { data, error: regError } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: { emailRedirectTo: redirectUrl }
+        });
+        if (regError) {
+            alert('Ошибка входа/регистрации: ' + regError.message);
+            return;
         }
-        initAuth();
+        if (data?.session) {
+            alert('Регистрация успешна! Вы вошли в систему.');
+        } else {
+            alert('Регистрация успешна! Проверьте почту и перейдите по ссылке подтверждения.');
+            return;
+        }
     }
+    initAuth();
+}
 
     async function saveNickname() {
         const nick = document.getElementById('nickname-input').value.trim();
