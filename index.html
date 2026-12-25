@@ -469,6 +469,19 @@
             <div id="org-grant-feedback" class="hidden text-[11px] font-semibold text-teal-800 bg-white/90 border border-teal-200 rounded-xl px-2.5 py-1.5"></div>
         </div>
 
+        <!-- СВОДНЫЙ ОТЧЁТ ПО АЛЬТАБАМ / ВКЛАДКАМ -->
+        <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 mb-3 space-y-1.5">
+            <div class="flex justify-between items-center">
+                <span class="text-[11px] font-bold text-amber-900 uppercase tracking-wider">
+                    👀 Отчёт по уходу с экрана / вкладок
+                </span>
+                <span id="org-away-summary" class="text-[10px] font-semibold text-amber-700">0 событий</span>
+            </div>
+            <div id="org-away-report" class="space-y-1 max-h-36 overflow-y-auto pr-1 text-xs text-slate-700">
+                <p class="text-slate-400 text-[11px]">Загрузка...</p>
+            </div>
+        </div>
+
         <div id="org-list-container" class="space-y-2.5 max-h-[240px] overflow-y-auto pr-1 mb-3"></div>
         <button onclick="showScreen('home-screen')" class="w-full glass-btn hover:bg-slate-50 text-slate-700 font-semibold py-2.5 rounded-2xl transition-all text-sm border border-slate-200">
             ← Назад
@@ -644,6 +657,7 @@
     const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     let currentUser = null;
+    let currentSessionToken = null;
     let currentNickname = '';
     let quizzes = [];
     let allQuizzesForMonthly = [];
@@ -779,6 +793,48 @@
         return [];
     }
 
+    function getEffectiveFocusEvents(rawEvents, activeEvent = null, nowMs = Date.now()) {
+        const list = normalizeFocusEvents(rawEvents).map(ev => ({ ...ev }));
+        if (activeEvent && activeEvent.started_ms) {
+            const sec = Math.max(0, Math.round((nowMs - Number(activeEvent.started_ms)) / 1000));
+            if (sec >= 1) {
+                list.push({
+                    reason: activeEvent.reason || 'window_blur',
+                    question_index: activeEvent.question_index ?? '?',
+                    question_id: activeEvent.question_id ?? null,
+                    question_text: activeEvent.question_text || '',
+                    started_at: activeEvent.started_at || new Date(activeEvent.started_ms).toISOString(),
+                    returned_at: null,
+                    duration_sec: sec,
+                    in_progress: true
+                });
+            }
+        }
+        return list;
+    }
+
+    function sendFocusKeepaliveUpdate(payload) {
+        if (!existingAttemptId || typeof fetch !== 'function') return;
+        const url = `${SUPABASE_URL}/rest/v1/quiz_attempts?id=eq.${encodeURIComponent(existingAttemptId)}`;
+        const bearerToken = currentSessionToken || SUPABASE_ANON_KEY;
+        const body = JSON.stringify({
+            focus_events: payload.focus_events,
+            total_time: payload.total_time,
+            updated_at: new Date().toISOString()
+        });
+        fetch(url, {
+            method: 'PATCH',
+            keepalive: true,
+            headers: {
+                'Content-Type': 'application/json',
+                'apikey': SUPABASE_ANON_KEY,
+                'Authorization': `Bearer ${bearerToken}`,
+                'Prefer': 'return=minimal'
+            },
+            body
+        }).catch(() => {});
+    }
+
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) recordAwayStart('tab_hidden');
         else recordAwayEnd();
@@ -795,6 +851,13 @@
     window.addEventListener('pagehide', () => {
         recordAwayEnd();
         saveFocusSnapshotToLocal();
+        if (currentQuiz?.id && currentNickname) {
+            const elapsed = sessionStartTime ? Math.round((Date.now() - sessionStartTime) / 1000) : 0;
+            sendFocusKeepaliveUpdate({
+                focus_events: focusEvents,
+                total_time: accumulatedTimeSec + Math.max(0, elapsed)
+            });
+        }
     });
 
     function getUserWalletKey(nicknameOverride = null) {
@@ -1251,6 +1314,7 @@
         const { data: { session } } = await supabaseClient.auth.getSession();
         if (session) {
             currentUser = session.user;
+            currentSessionToken = session.access_token || null;
             currentNickname = (currentUser.user_metadata?.nickname || '').trim();
             if (!currentNickname) {
                 await syncProfileNickname('');
@@ -1263,6 +1327,7 @@
             checkAdmin();
             showScreen('home-screen');
         } else {
+            currentSessionToken = null;
             renderBeerWalletBar();
             showScreen('auth-screen');
         }
@@ -1341,6 +1406,7 @@
         resetFocusTracking([]);
         await supabaseClient.auth.signOut();
         currentUser = null;
+        currentSessionToken = null;
         currentNickname = '';
         beerBalance = 0;
         beerTransactions = [];
@@ -3154,6 +3220,100 @@
         showScreen('review-screen');
     }
 
+    function buildFocusSummaryByQuestion(events) {
+        const map = new Map();
+        (events || []).forEach(ev => {
+            const qNum = Number(ev.question_index) || '?';
+            const key = `${qNum}_${ev.question_text || ''}`;
+            if (!map.has(key)) {
+                map.set(key, {
+                    qNum,
+                    qText: ev.question_text || '',
+                    count: 0,
+                    totalSec: 0,
+                    reasons: new Set(),
+                    hasLive: false
+                });
+            }
+            const item = map.get(key);
+            item.count += 1;
+            item.totalSec += Math.max(0, Number(ev.duration_sec) || 0);
+            item.reasons.add(ev.reason === 'tab_hidden' ? 'вкладка' : 'Alt+Tab/окно');
+            if (ev.in_progress) item.hasLive = true;
+        });
+        return Array.from(map.values()).sort((a, b) => Number(a.qNum) - Number(b.qNum));
+    }
+
+    function renderOrganizerAwayReport(quizzesList, attempts) {
+        const summaryEl = document.getElementById('org-away-summary');
+        const listEl = document.getElementById('org-away-report');
+        if (!summaryEl || !listEl) return;
+
+        const quizTitleById = new Map((quizzesList || []).map(q => [String(q.id), q.title]));
+        const rows = [];
+        let totalEvents = 0;
+        let totalSec = 0;
+
+        (attempts || []).forEach(att => {
+            const isSelfActive = Boolean(
+                isQuizPlayActive() &&
+                currentQuiz &&
+                String(att.quiz_id) === String(currentQuiz.id) &&
+                att.user_email === currentNickname
+            );
+            const events = isSelfActive
+                ? getEffectiveFocusEvents(focusEvents, activeAwayEvent)
+                : normalizeFocusEvents(att.focus_events);
+
+            if (!events.length) return;
+
+            const byQ = buildFocusSummaryByQuestion(events);
+            byQ.forEach(qStat => {
+                totalEvents += qStat.count;
+                totalSec += qStat.totalSec;
+                rows.push({
+                    userEmail: att.user_email,
+                    quizTitle: quizTitleById.get(String(att.quiz_id)) || 'Викторина',
+                    qNum: qStat.qNum,
+                    count: qStat.count,
+                    totalSec: qStat.totalSec,
+                    reasons: Array.from(qStat.reasons).join(', '),
+                    hasLive: qStat.hasLive
+                });
+            });
+        });
+
+        rows.sort((a, b) => b.totalSec - a.totalSec || b.count - a.count);
+        summaryEl.innerText = totalEvents > 0
+            ? `${totalEvents} уходов · ${formatDuration(totalSec)}`
+            : '0 событий';
+
+        if (rows.length === 0) {
+            listEl.innerHTML = '<p class="text-slate-400 text-[11px]">Уходов с экрана пока не зафиксировано.</p>';
+            return;
+        }
+
+        listEl.innerHTML = rows.map(r => `
+            <button type="button" data-email="${escapeHtml(r.userEmail)}" class="org-away-row w-full text-left bg-white/90 hover:bg-white border border-amber-200/90 rounded-xl px-2.5 py-1.5 flex justify-between items-center gap-2 transition-all cursor-pointer">
+                <div class="min-w-0">
+                    <div class="font-semibold text-slate-800 truncate">
+                        👤 ${escapeHtml(r.userEmail)} · <span class="text-amber-800">вопр. №${r.qNum}</span>
+                        ${r.hasLive ? '<span class="ml-1 text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-md">сейчас вне окна</span>' : ''}
+                    </div>
+                    <div class="text-[10px] text-slate-500 truncate">${escapeHtml(r.quizTitle)} · ${escapeHtml(r.reasons)} (${r.count}×)</div>
+                </div>
+                <span class="font-bold text-amber-700 shrink-0 text-[11px]">${formatDuration(r.totalSec)}</span>
+            </button>
+        `).join('');
+
+        listEl.querySelectorAll('.org-away-row').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const nick = btn.getAttribute('data-email');
+                openPlayerDetails(nick, window._allOrganizerAttempts || []);
+            });
+        });
+    }
+
     async function openOrganizerDashboard() {
         if (!quizzes || quizzes.length === 0) {
             const { data: qData } = await supabaseClient.from('quizzes').select('*, questions(*)').order('created_at', { ascending: false });
@@ -3211,7 +3371,12 @@
 
         const container = document.getElementById('org-list-container');
         container.innerHTML = '';
-        if (!attempts || attempts.length === 0) { container.innerHTML = '<p class="text-slate-400 text-center text-sm p-3">Пока нет результатов.</p>'; showScreen('organizer-screen'); return; }
+        if (!attempts || attempts.length === 0) {
+            renderOrganizerAwayReport(quizzes, []);
+            container.innerHTML = '<p class="text-slate-400 text-center text-sm p-3">Пока нет результатов.</p>';
+            showScreen('organizer-screen');
+            return;
+        }
 
         const grouped = {};
         attempts.forEach(att => { if (!grouped[att.quiz_id]) grouped[att.quiz_id] = []; grouped[att.quiz_id].push(att); });
@@ -3228,7 +3393,15 @@
                 if (closingAt && new Date(att.created_at || att.updated_at || Date.now()) > closingAt) {
                     outOfTimeMark = '<span class="text-[9px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-md ml-1 border border-rose-200">🔴 Вне зачета</span>';
                 }
-                const focusList = normalizeFocusEvents(att.focus_events);
+                const isSelfActive = Boolean(
+                    isQuizPlayActive() &&
+                    currentQuiz &&
+                    String(att.quiz_id) === String(currentQuiz.id) &&
+                    att.user_email === currentNickname
+                );
+                const focusList = isSelfActive
+                    ? getEffectiveFocusEvents(focusEvents, activeAwayEvent)
+                    : normalizeFocusEvents(att.focus_events);
                 const awayBadge = focusList.length > 0
                     ? `<span class="text-[9px] text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded-md border border-amber-300 font-semibold">👀 ${focusList.length}</span>`
                     : '';
@@ -3244,6 +3417,7 @@
             }
             openPlayerDetails(nick, window._allOrganizerAttempts);
         }));
+        renderOrganizerAwayReport(quizzes, attempts);
         showScreen('organizer-screen');
     }
 
@@ -3252,8 +3426,7 @@
         const content = document.getElementById('modal-player-content');
         const userAttempts = allAttempts.filter(a => a.user_email === userEmail);
         let totalScoreAll = 0, totalTimeAll = 0, globalStats = {};
-        let totalAwayCount = 0, totalAwaySec = 0;
-        const awayItems = [];
+        const allUserFocusEvents = [];
 
         userAttempts.forEach(att => {
             totalScoreAll += (att.score || 0);
@@ -3266,20 +3439,20 @@
                     if (res.is_correct) globalStats[cat].correct++;
                 });
             }
-            const events = normalizeFocusEvents(att.focus_events);
-            events.forEach(ev => {
-                totalAwayCount += 1;
-                const sec = Math.max(0, Number(ev.duration_sec) || 0);
-                totalAwaySec += sec;
-                const reasonLabel = ev.reason === 'tab_hidden' ? 'Вкладка / сворачивание' : 'Alt+Tab / окно';
-                awayItems.push({
-                    qNum: Number(ev.question_index) || '?',
-                    qText: ev.question_text || '',
-                    reasonLabel,
-                    sec
-                });
-            });
+            const isSelfActive = Boolean(
+                isQuizPlayActive() &&
+                currentQuiz &&
+                String(att.quiz_id) === String(currentQuiz.id) &&
+                att.user_email === userEmail
+            );
+            const events = isSelfActive
+                ? getEffectiveFocusEvents(focusEvents, activeAwayEvent)
+                : normalizeFocusEvents(att.focus_events);
+            events.forEach(ev => allUserFocusEvents.push(ev));
         });
+
+        const totalAwayCount = allUserFocusEvents.length;
+        const totalAwaySec = allUserFocusEvents.reduce((acc, ev) => acc + Math.max(0, Number(ev.duration_sec) || 0), 0);
 
         let html = `
             <div class="glass-btn p-2.5 rounded-xl border border-slate-200 mb-2 space-y-0.5 text-xs">
@@ -3301,15 +3474,16 @@
             html += '<p class="text-slate-400 mb-2 text-xs">Нет данных.</p>';
         }
 
-        html += `<h4 class="text-[11px] font-bold text-amber-700 uppercase tracking-wider mb-1">👀 Уходы с экрана / вкладки:</h4>`;
-        if (awayItems.length > 0) {
-            html += `<div class="space-y-1">` + awayItems.map(item => `
+        html += `<h4 class="text-[11px] font-bold text-amber-700 uppercase tracking-wider mb-1">👀 Уходы с экрана / вкладки (по вопросам):</h4>`;
+        const groupedAway = buildFocusSummaryByQuestion(allUserFocusEvents);
+        if (groupedAway.length > 0) {
+            html += `<div class="space-y-1">` + groupedAway.map(item => `
                 <div class="p-2 rounded-xl bg-amber-50/80 border border-amber-200 text-xs flex justify-between items-start gap-2">
                     <div class="min-w-0">
-                        <div class="font-semibold text-slate-800">Вопрос №${item.qNum} · ${escapeHtml(item.reasonLabel)}</div>
+                        <div class="font-semibold text-slate-800">Вопрос №${item.qNum} · ${item.count}× (${escapeHtml(Array.from(item.reasons).join(', '))})${item.hasLive ? ' · сейчас вне окна' : ''}</div>
                         ${item.qText ? `<div class="text-[10px] text-slate-500 truncate">${escapeHtml(item.qText)}</div>` : ''}
                     </div>
-                    <span class="font-bold text-amber-700 shrink-0">${formatDuration(item.sec)}</span>
+                    <span class="font-bold text-amber-700 shrink-0">${formatDuration(item.totalSec)}</span>
                 </div>
             `).join('') + `</div>`;
         } else {
@@ -3364,3 +3538,4 @@
 </script>
 </body>
 </html>
+```[cite: 1]
