@@ -3840,21 +3840,34 @@ let focusSyncInFlight = false;
 })();
 </script>
     <script>
+<script>
 (function () {
   const AUDIENCE_KEY = 'quiz_audience_mode';
   const ADMIN_EMAIL = 'evgeniy.filippov8@gmail.com';
-  // Опционально: привязка конкретных email/ников к группе (если не задано — берётся текущий режим)
+  const VINCHIK_IMG = 'vinchik-bottle.jpg';
+  const VINCHIK_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 44">' +
+    '<rect x="9" y="2" width="6" height="6" rx="1" fill="#9F1239"/>' +
+    '<path d="M9 8h6l3 8v24a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V16L9 8z" fill="#4C0519"/>' +
+    '<rect x="7" y="22" width="10" height="10" rx="2" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.2"/>' +
+    '<circle cx="12" cy="27" r="2.2" fill="#BE123C"/>' +
+    '</svg>'
+  );
+
+  // Укажи сюда email или никнеймы (в нижнем регистре), кому жёстко закрепить группу
   const USER_GROUP_MAP = {
-    // 'mama@example.com': 'family',
-    // 'friend1@example.com': 'friends',
+    // 'friend@example.com': 'friends',
+    // 'mom@example.com': 'family',
   };
 
   let mode = localStorage.getItem(AUDIENCE_KEY) === 'family' ? 'family' : 'friends';
+  let isApplyingVisuals = false;
+  window.getAudienceMode = () => mode;
 
   function getLockedUserGroup() {
     const email = (window.currentUser?.email || '').toLowerCase().trim();
     const nick = (window.currentNickname || '').toLowerCase().trim();
-    if (email && email === ADMIN_EMAIL.toLowerCase()) return null; // организатор видит оба режима
+    if (email && email === ADMIN_EMAIL.toLowerCase()) return null;
     return USER_GROUP_MAP[email] || USER_GROUP_MAP[nick] || null;
   }
 
@@ -3864,22 +3877,118 @@ let focusSyncInFlight = false;
     return (t.includes('[семья]') || t.includes('семья') || t.includes('семейн')) ? 'family' : 'friends';
   }
 
+  function replaceDrinkWords(text) {
+    if (mode !== 'family') return text;
+    return String(text ?? '')
+      .replace(/Моршанское/g, 'Винчик')
+      .replace(/моршанское/g, 'винчик')
+      .replace(/Моршанского/g, 'Винчика')
+      .replace(/моршанского/g, 'винчика')
+      .replace(/Моршанские/g, 'Винные')
+      .replace(/моршанские/g, 'винные');
+  }
+
   function enforceAudienceLock() {
     const locked = getLockedUserGroup();
     const fBtn = document.getElementById('mode-friends-btn');
     const famBtn = document.getElementById('mode-family-btn');
-    if (locked && fBtn && famBtn) {
+    if (!fBtn || !famBtn) return;
+
+    if (locked) {
       mode = locked;
       localStorage.setItem(AUDIENCE_KEY, mode);
       fBtn.disabled = locked !== 'friends';
       famBtn.disabled = locked !== 'family';
       fBtn.classList.toggle('opacity-40', fBtn.disabled);
       famBtn.classList.toggle('opacity-40', famBtn.disabled);
-    } else if (fBtn && famBtn) {
+    } else {
       fBtn.disabled = false;
       famBtn.disabled = false;
       fBtn.classList.remove('opacity-40');
       famBtn.classList.remove('opacity-40');
+    }
+  }
+
+  function mountControls() {
+    const walletBar = document.getElementById('beer-wallet-bar');
+    if (walletBar && !document.getElementById('audience-switch-bar')) {
+      const bar = document.createElement('div');
+      bar.id = 'audience-switch-bar';
+      bar.className = 'flex items-center gap-2 bg-slate-100 border border-slate-200 rounded-2xl p-1 mb-2';
+      bar.innerHTML =
+        '<button id="mode-friends-btn" type="button" class="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer">🍻 Друзья</button>' +
+        '<button id="mode-family-btn" type="button" class="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer">🍷 Семья</button>';
+      walletBar.parentNode.insertBefore(bar, walletBar);
+      document.getElementById('mode-friends-btn').onclick = () => setMode('friends');
+      document.getElementById('mode-family-btn').onclick = () => setMode('family');
+    }
+
+    const titleInput = document.getElementById('quiz-title-input');
+    if (titleInput && !document.getElementById('quiz-audience-input')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'mb-2';
+      wrap.innerHTML =
+        '<label class="block text-xs font-semibold text-slate-600 mb-1">Раздел / аудитория</label>' +
+        '<select id="quiz-audience-input" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm">' +
+        '<option value="friends">🍻 Друзья</option>' +
+        '<option value="family">🍷 Семья</option>' +
+        '</select>';
+      titleInput.parentNode.insertBefore(wrap, titleInput);
+      document.getElementById('quiz-audience-input').value = mode;
+    }
+
+    enforceAudienceLock();
+  }
+
+  function applyDrinkVisuals() {
+    if (isApplyingVisuals) return;
+    isApplyingVisuals = true;
+    try {
+      enforceAudienceLock();
+
+      const fBtn = document.getElementById('mode-friends-btn');
+      const famBtn = document.getElementById('mode-family-btn');
+      if (fBtn && famBtn) {
+        fBtn.className = mode === 'friends'
+          ? 'flex-1 py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer bg-white text-indigo-700 shadow-xs'
+          : 'flex-1 py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer text-slate-600';
+        famBtn.className = mode === 'family'
+          ? 'flex-1 py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer bg-rose-600 text-white shadow-xs'
+          : 'flex-1 py-1.5 px-3 rounded-xl text-xs font-bold cursor-pointer text-slate-600';
+        if (fBtn.disabled) fBtn.classList.add('opacity-40');
+        if (famBtn.disabled) famBtn.classList.add('opacity-40');
+      }
+
+      const headerIcon = document.getElementById('wallet-header-beer-icon');
+      if (headerIcon) {
+        if (!headerIcon.dataset.origSrc) headerIcon.dataset.origSrc = headerIcon.getAttribute('src') || 'morshanskoe-bottle.jpg';
+        const targetSrc = mode === 'family' ? VINCHIK_IMG : headerIcon.dataset.origSrc;
+        if (headerIcon.getAttribute('src') !== targetSrc) {
+          headerIcon.dataset.fb = '';
+          headerIcon.src = targetSrc;
+        }
+        headerIcon.alt = mode === 'family' ? 'Винчик' : 'Моршанское';
+        headerIcon.onerror = function () {
+          if (mode === 'family' && !this.dataset.fb) {
+            this.dataset.fb = '1';
+            this.src = VINCHIK_SVG;
+          }
+        };
+      }
+
+      if (mode === 'family') {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const parent = node.parentElement;
+          if (!parent || parent.closest('#audience-switch-bar')) continue;
+          const tag = parent.tagName;
+          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT') continue;
+          if (/моршанск/i.test(node.nodeValue)) node.nodeValue = replaceDrinkWords(node.nodeValue);
+        }
+      }
+    } finally {
+      isApplyingVisuals = false;
     }
   }
 
@@ -3895,47 +4004,79 @@ let focusSyncInFlight = false;
       const delBtn = card.querySelector('.delete-quiz-btn[data-id]');
       const qId = delBtn?.getAttribute('data-id');
       const title = (card.querySelector('h3')?.textContent || '').toLowerCase();
-      const isFamilyByDom = title.includes('семейн') || title.includes('семья');
-
+      const isFamilyByDom = title.includes('[семья]') || title.includes('семья') || title.includes('семейн');
       const shouldShow = qId
         ? allowedIds.has(String(qId))
         : (mode === 'family' ? isFamilyByDom : !isFamilyByDom);
-
       card.style.display = shouldShow ? '' : 'none';
     });
   }
 
-  const origLoad = window.loadQuizzes;
-  if (typeof origLoad === 'function' && !origLoad._strictAudWrapped) {
-    window.loadQuizzes = async function (...args) {
-      enforceAudienceLock();
-      const res = await origLoad.apply(this, args);
-      if (Array.isArray(window.quizzes)) {
-        window.quizzes = window.quizzes.filter(q => detectQuizAudience(q) === mode);
-      }
-      filterDomCardsByMode();
-      return res;
-    };
-    window.loadQuizzes._strictAudWrapped = true;
+  function wrapFunctions() {
+    if (typeof window.loadQuizzes === 'function' && !window.loadQuizzes._audWrapped) {
+      const origLoad = window.loadQuizzes;
+      window.loadQuizzes = async function (...args) {
+        enforceAudienceLock();
+        const res = await origLoad.apply(this, args);
+        if (Array.isArray(window.quizzes)) {
+          window.quizzes = window.quizzes.filter(q => detectQuizAudience(q) === mode);
+        }
+        filterDomCardsByMode();
+        applyDrinkVisuals();
+        return res;
+      };
+      window.loadQuizzes._audWrapped = true;
+    }
+
+    if (typeof window.renderMonthlyLeaderboard === 'function' && !window.renderMonthlyLeaderboard._audWrapped) {
+      const origMonthly = window.renderMonthlyLeaderboard;
+      window.renderMonthlyLeaderboard = function (...args) {
+        if (Array.isArray(window.allQuizzesForMonthly)) {
+          window.allQuizzesForMonthly = window.allQuizzesForMonthly.filter(q => detectQuizAudience(q) === mode);
+        }
+        const out = origMonthly.apply(this, args);
+        applyDrinkVisuals();
+        return out;
+      };
+      window.renderMonthlyLeaderboard._audWrapped = true;
+    }
+
+    if (typeof window.openCreator === 'function' && !window.openCreator._audWrapped) {
+      const origOpenCreator = window.openCreator;
+      window.openCreator = function (quizToEdit = null) {
+        const out = origOpenCreator.call(this, quizToEdit);
+        mountControls();
+        const sel = document.getElementById('quiz-audience-input');
+        if (sel) sel.value = quizToEdit ? detectQuizAudience(quizToEdit) : mode;
+        return out;
+      };
+      window.openCreator._audWrapped = true;
+    }
   }
 
-  const origSetMode = window.setAudienceMode;
-  document.addEventListener('click', (e) => {
-    if (e.target?.id === 'mode-friends-btn' || e.target?.id === 'mode-family-btn') {
-      const locked = getLockedUserGroup();
-      if (locked) {
-        e.preventDefault();
-        e.stopPropagation();
-        mode = locked;
-        filterDomCardsByMode();
-      }
-    }
-  }, true);
+  async function setMode(nextMode) {
+    const locked = getLockedUserGroup();
+    mode = locked || (nextMode === 'family' ? 'family' : 'friends');
+    localStorage.setItem(AUDIENCE_KEY, mode);
+    const sel = document.getElementById('quiz-audience-input');
+    if (sel) sel.value = mode;
+    mountControls();
+    wrapFunctions();
+    applyDrinkVisuals();
+    if (typeof window.loadQuizzes === 'function') await window.loadQuizzes();
+  }
 
-  setInterval(() => {
-    enforceAudienceLock();
-    filterDomCardsByMode();
-  }, 800);
+  window.addEventListener('DOMContentLoaded', () => {
+    mountControls();
+    wrapFunctions();
+    applyDrinkVisuals();
+    setTimeout(() => {
+      mountControls();
+      wrapFunctions();
+      applyDrinkVisuals();
+      filterDomCardsByMode();
+    }, 600);
+  });
 })();
 </script>
 </body>
